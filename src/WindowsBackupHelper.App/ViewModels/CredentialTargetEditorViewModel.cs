@@ -83,9 +83,7 @@ public sealed partial class CredentialTargetEditorViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            // CredWrite can fail (oversized blob, vault corruption, Credential Manager entry
-            // limits); with no DispatcherUnhandledException handler anywhere in the app, letting
-            // this escape Save_Click's async void would crash the whole application.
+            // CredWrite can fail (oversized blob, vault corruption, Credential Manager entry limits).
             MessageBox.Show($"Couldn't save the credential: {ex.Message}", "Credential save failed", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }

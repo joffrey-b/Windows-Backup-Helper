@@ -66,6 +66,73 @@ public sealed class RunHistoryRepositoryTests : IDisposable
         Assert.NotNull(fetched.CompletedUtc);
     }
 
+    private async Task<int> AddRunAsync(int? exitCode, int copied = 0, int skipped = 0, bool dryRun = false, string? serial = null, string? log = null)
+    {
+        var runId = await new RunHistoryRepository(_db.Connection).InsertAsync(new RunHistory
+        {
+            JobId = _jobId, TriggerType = RunTriggerType.Manual, StartedUtc = DateTime.UtcNow, WasDryRun = dryRun,
+        });
+        await new FolderPairRunResultRepository(_db.Connection).InsertAsync(new FolderPairRunResult
+        {
+            RunHistoryId = runId, FolderPairId = _folderPairId, StartedUtc = DateTime.UtcNow, CompletedUtc = DateTime.UtcNow,
+            SourcePath = "S", DestinationPath = "D",
+            RobocopyExitCode = exitCode, FilesCopied = exitCode is null ? null : copied, FilesSkipped = exitCode is null ? null : skipped,
+            DestinationVolumeSerial = serial, DestinationVolumeLabel = serial is null ? null : "Backup", RobocopyLogFilePath = log,
+        });
+        return runId;
+    }
+
+    [Fact]
+    public async Task GetLastSourceFileCount_UsesTheLastSuccessfulRealRun()
+    {
+        var repo = new FolderPairRunResultRepository(_db.Connection);
+        Assert.Null(await repo.GetLastSourceFileCountAsync(_folderPairId));
+
+        await AddRunAsync(exitCode: 1, copied: 20, skipped: 80);
+        await AddRunAsync(exitCode: 16);
+        await AddRunAsync(exitCode: null);
+        await AddRunAsync(exitCode: 1, copied: 5, skipped: 0, dryRun: true);
+
+        Assert.Equal(100, await repo.GetLastSourceFileCountAsync(_folderPairId));
+    }
+
+    [Fact]
+    public async Task GetSuccessfulCopies_LeavesOutFailuresAndDryRuns()
+    {
+        await AddRunAsync(exitCode: 3, serial: "AAAA-0001");
+        await AddRunAsync(exitCode: 8, serial: "BBBB-0002");
+        await AddRunAsync(exitCode: null, serial: "CCCC-0003");
+        await AddRunAsync(exitCode: 0, serial: "DDDD-0004", dryRun: true);
+
+        var copy = Assert.Single(await new FolderPairRunResultRepository(_db.Connection).GetSuccessfulCopiesAsync());
+
+        Assert.Equal(("AAAA-0001", "Backup", "Job"), (copy.VolumeSerial, copy.VolumeLabel, copy.JobName));
+        Assert.NotEqual(default, copy.CompletedUtc);
+    }
+
+    [Fact]
+    public async Task GetSuccessfulCopies_ReportsWhereThatRunCopiedTo_NotWhereThePairPointsNow()
+    {
+        await AddRunAsync(exitCode: 1, serial: "AAAA-0001");
+        _db.Connection.Execute("UPDATE FolderPair SET SourcePath = 'S2', DestinationPath = 'D2'");
+
+        var copy = Assert.Single(await new FolderPairRunResultRepository(_db.Connection).GetSuccessfulCopiesAsync());
+
+        Assert.Equal(("S", "D"), (copy.SourcePath, copy.DestinationPath));
+    }
+
+    [Fact]
+    public async Task GetLogPaths_ForOneRunOrAll()
+    {
+        var repo = new FolderPairRunResultRepository(_db.Connection);
+        var first = await AddRunAsync(exitCode: 1, log: "first.log");
+        await AddRunAsync(exitCode: 1, log: "second.log");
+        await AddRunAsync(exitCode: null);
+
+        Assert.Equal(["first.log"], await repo.GetLogPathsAsync(first));
+        Assert.Equal(["first.log", "second.log"], (await repo.GetLogPathsAsync()).Order());
+    }
+
     [Fact]
     public async Task GetByJobId_OrdersNewestFirst()
     {

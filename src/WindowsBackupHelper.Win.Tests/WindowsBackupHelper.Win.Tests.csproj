@@ -20,4 +20,11 @@
     <ProjectReference Include="..\WindowsBackupHelper.Win\WindowsBackupHelper.Win.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Shared test doubles, for running whole jobs against the real robocopy.exe. -->
+    <Compile Include="..\WindowsBackupHelper.Core.Tests\Data\SqliteTestDatabase.cs" Link="Shared\SqliteTestDatabase.cs" />
+    <Compile Include="..\WindowsBackupHelper.Core.Tests\RecordingProgress.cs" Link="Shared\RecordingProgress.cs" />
+    <Compile Include="..\WindowsBackupHelper.Core.Tests\Execution\Fake*.cs" Exclude="..\WindowsBackupHelper.Core.Tests\Execution\FakeRobocopyProcessRunner.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

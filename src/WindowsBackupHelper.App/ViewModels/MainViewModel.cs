@@ -7,12 +7,14 @@ public sealed partial class MainViewModel(
     CredentialTargetsViewModel credentialTargetsViewModel,
     SettingsViewModel settingsViewModel,
     RunHistoryViewModel runHistoryViewModel,
+    DisksViewModel disksViewModel,
     StandaloneVerificationViewModel standaloneVerificationViewModel) : ObservableObject
 {
     public JobsViewModel Jobs { get; } = jobsViewModel;
     public CredentialTargetsViewModel Credentials { get; } = credentialTargetsViewModel;
     public SettingsViewModel Settings { get; } = settingsViewModel;
     public RunHistoryViewModel RunHistory { get; } = runHistoryViewModel;
+    public DisksViewModel Disks { get; } = disksViewModel;
     public StandaloneVerificationViewModel StandaloneVerification { get; } = standaloneVerificationViewModel;
 
     public async Task InitializeAsync()

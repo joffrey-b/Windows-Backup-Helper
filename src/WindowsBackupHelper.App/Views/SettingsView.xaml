@@ -40,7 +40,31 @@
                 <TextBox Text="{Binding DefaultFlacWorkers, TargetNullValue=''}" Width="60" />
             </StackPanel>
 
-            <Separator Margin="0,12" />
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+                <TextBlock Text="Delete logs after (days):" VerticalAlignment="Center" Width="160" />
+                <TextBox Text="{Binding LogRetentionDays, TargetNullValue=''}" Width="60" />
+                <TextBlock Text="0 keeps them forever." Foreground="Gray" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
+
+            <Separator Margin="0,8" />
+            <CheckBox Content="Mirror safety check: ask before a mirror or purge run that looks like a mistake" FontWeight="Bold"
+                      IsChecked="{Binding MirrorSafetyEnabled}" Margin="0,0,0,4" />
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="20,0,0,4"
+                       Text="Always asks when the source is empty, and never for fewer than 10 files. A scheduled run has nobody to ask, so it leaves the backup untouched and reports a failure instead." />
+            <StackPanel IsEnabled="{Binding MirrorSafetyEnabled}" Margin="20,0,0,0">
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Ask when the source lost at least" VerticalAlignment="Center" Width="190" />
+                    <TextBox Text="{Binding MirrorSafetySourceDropPercent, TargetNullValue=''}" Width="40" />
+                    <TextBlock Text="% of its files since the last run" VerticalAlignment="Center" Margin="4,0,0,0" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Ask when at least" VerticalAlignment="Center" Width="190" />
+                    <TextBox Text="{Binding MirrorSafetyDeletePercent, TargetNullValue=''}" Width="40" />
+                    <TextBlock Text="% of the files in the backup would be deleted" VerticalAlignment="Center" Margin="4,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <Separator Margin="0,8" />
             <TextBlock Text="App-wide default Robocopy options" FontWeight="Bold" Margin="0,0,0,4" />
             <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8"
                        Text="Every job ultimately falls back to these — Retries and Wait seconds here are the only place they're guaranteed to be set, since Robocopy's own defaults (1,000,000 retries x 30s) are effectively 'hang forever'." />

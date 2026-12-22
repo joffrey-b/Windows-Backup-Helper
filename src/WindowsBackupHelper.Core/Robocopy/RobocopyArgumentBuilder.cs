@@ -86,6 +86,10 @@ public static class RobocopyArgumentBuilder
         // what makes counting completed items for live progress reporting reliable.
         args.Add("/NP");
 
+        // Exact sizes instead of rounded ones ("47.68 m"), for the recorded size, the live
+        // progress, and the totals from the pre-copy scan alike.
+        args.Add("/BYTES");
+
         if (options.FatFileTimestampTolerance) args.Add("/FFT");
         if (options.AssumeFatDst) args.Add("/DST");
         if (options.Verbose) args.Add("/V");

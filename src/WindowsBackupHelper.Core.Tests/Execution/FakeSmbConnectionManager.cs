@@ -8,14 +8,18 @@ public sealed class FakeSmbConnectionManager : ISmbConnectionManager
 
     public List<string> DisposedPaths { get; } = [];
 
-    public IDisposable Connect(string uncPath, string userName, string password)
+    public string? Warning { get; set; }
+
+    public ISmbConnection Connect(string uncPath, string userName, string password)
     {
         Connections.Add((uncPath, userName, password));
-        return new DisposableAction(() => DisposedPaths.Add(uncPath));
+        return new Connection(() => DisposedPaths.Add(uncPath), Warning);
     }
 
-    private sealed class DisposableAction(Action onDispose) : IDisposable
+    private sealed class Connection(Action onDispose, string? warning) : ISmbConnection
     {
+        public string? Warning { get; } = warning;
+
         public void Dispose() => onDispose();
     }
 }

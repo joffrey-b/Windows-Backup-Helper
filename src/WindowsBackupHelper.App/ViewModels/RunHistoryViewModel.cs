@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WindowsBackupHelper.Core.Logs;
 using WindowsBackupHelper.Core.Models;
 using WindowsBackupHelper.Core.Repositories;
 
@@ -9,17 +10,30 @@ namespace WindowsBackupHelper.App.ViewModels;
 
 /// <summary>A RunHistory row paired with its job's display name and whether that job is still
 /// active (not soft-deleted), for the Run History grid.</summary>
-public sealed record RunHistoryRow(RunHistory Run, string JobName, bool JobReferenced);
+public sealed record RunHistoryRow(RunHistory Run, string JobName, bool JobReferenced)
+{
+    public DateTime Started => LocalTime.FromUtc(Run.StartedUtc);
+
+    public DateTime? Completed => Run.CompletedUtc is { } completed ? LocalTime.FromUtc(completed) : null;
+
+    public string Outcome => RunOutcomeText.Describe(Run.OverallOutcome);
+}
 
 /// <summary>A FolderPairRunResult row paired with whether its folder pair is still active
 /// (not soft-deleted), for the per-run results grid.</summary>
-public sealed record FolderPairRunResultRow(FolderPairRunResult Result, bool PairReferenced);
+public sealed record FolderPairRunResultRow(FolderPairRunResult Result, bool PairReferenced)
+{
+    public string? Disk => Result.DestinationVolumeSerial is { } serial
+        ? Result.DestinationVolumeLabel is { } label ? $"{label} ({serial})" : serial
+        : null;
+}
 
 public sealed partial class RunHistoryViewModel(
     RunHistoryRepository runHistoryRepository,
     FolderPairRunResultRepository runResultRepository,
     JobRepository jobRepository,
-    FolderPairRepository folderPairRepository) : ObservableObject
+    FolderPairRepository folderPairRepository,
+    LogCleaner logCleaner) : ObservableObject
 {
     public ObservableCollection<RunHistoryRow> Runs { get; } = [];
 
@@ -74,13 +88,15 @@ public sealed partial class RunHistoryViewModel(
         }
 
         if (MessageBox.Show(
-                $"Delete this run of '{SelectedRun.JobName}' from {SelectedRun.Run.StartedUtc}? This cannot be undone.",
+                $"Delete this run of '{SelectedRun.JobName}' from {SelectedRun.Started:g} and its log files? This cannot be undone.",
                 "Delete run", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
 
+        var logPaths = await runResultRepository.GetLogPathsAsync(SelectedRun.Run.Id);
         await runHistoryRepository.DeleteAsync(SelectedRun.Run.Id);
+        logCleaner.Delete(logPaths);
         Runs.Remove(SelectedRun);
         SelectedRun = null;
     }
@@ -94,13 +110,16 @@ public sealed partial class RunHistoryViewModel(
         }
 
         if (MessageBox.Show(
-                "Delete ALL run history for every job? This cannot be undone.",
+                "Delete ALL run history for every job, including the log files? The Disks tab is based on this history, " +
+                "so it starts over as well. This cannot be undone.",
                 "Clear all history", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
 
+        var logPaths = await runResultRepository.GetLogPathsAsync();
         await runHistoryRepository.DeleteAllAsync();
+        logCleaner.Delete(logPaths);
         SelectedRun = null;
         Runs.Clear();
     }

@@ -7,7 +7,7 @@ namespace WindowsBackupHelper.Win.Flac;
 /// <summary>
 /// Spawns `flac -t --silent &lt;path&gt;` for real via ProcessStartInfo.ArgumentList. A missing or
 /// unstartable flac executable surfaces as FlacExecutableNotFoundException, which the UI
-/// turns into a pointer at AppSettings.FlacExecutablePath.
+/// turns into a pointer at the FLAC path in the Settings tab.
 /// </summary>
 public sealed class FlacProcessRunner(Func<string> resolveFlacExecutablePath) : IFlacProcessRunner
 {
@@ -69,7 +69,20 @@ public sealed class FlacProcessRunner(Func<string> resolveFlacExecutablePath) : 
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Otherwise flac.exe keeps reading the file, and keeps it locked, after "cancelled".
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            throw;
+        }
 
         return new FlacProcessResult(process.ExitCode, stdout.ToString(), stderr.ToString());
     }

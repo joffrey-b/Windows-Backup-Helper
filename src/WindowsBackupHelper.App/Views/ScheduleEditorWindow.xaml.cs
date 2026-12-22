@@ -20,9 +20,11 @@ public partial class ScheduleEditorWindow : Window
 
     private async void Remove_Click(object sender, RoutedEventArgs e)
     {
-        await ViewModel.RemoveScheduleAsync();
-        DialogResult = true;
-        Close();
+        if (await ViewModel.RemoveScheduleAsync())
+        {
+            DialogResult = true;
+            Close();
+        }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

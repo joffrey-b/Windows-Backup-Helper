@@ -23,7 +23,7 @@ public sealed record FlacFileResult(string RelativePath, FlacFileStatus Status, 
 public sealed class FlacExecutableNotFoundException(string flacExecutablePath, Exception? innerException = null)
     : Exception(
         $"The FLAC executable was not found at '{flacExecutablePath}'. " +
-        "Set AppSettings.FlacExecutablePath to a valid flac.exe path.",
+        "Choose where flac.exe is in the Settings tab.",
         innerException)
 {
     public string FlacExecutablePath { get; } = flacExecutablePath;

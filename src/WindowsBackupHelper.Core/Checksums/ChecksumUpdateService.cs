@@ -19,16 +19,23 @@ public sealed class ChecksumUpdateService(IFileSystemEnumerator fileSystemEnumer
 {
     public async Task<ChecksumUpdateResult> UpdateAsync(
         string root, IReadOnlyDictionary<string, string> manifest, int workers = 4,
-        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null,
+        IReadOnlySet<string>? ownFiles = null)
     {
-        var diskFiles = ChecksumFileDiscovery.FindAllFiles(fileSystemEnumerator, root);
+        var inaccessible = new List<InaccessibleFolder>();
+        var diskFiles = ChecksumFileDiscovery.FindAllFiles(fileSystemEnumerator, root, inaccessible, ownFiles);
         var diskSet = diskFiles.ToHashSet(StringComparer.Ordinal);
 
         var newFiles = diskFiles.Where(f => !manifest.ContainsKey(f)).ToList();
-        var deletedFiles = manifest.Keys.Where(k => !diskSet.Contains(k)).ToList();
+        // A file inside a folder that couldn't be read wasn't found, but that doesn't make it
+        // deleted: dropping its checksum would silently stop it from ever being verified again.
+        var deletedFiles = manifest.Keys
+            .Where(k => !diskSet.Contains(k))
+            .Where(k => !inaccessible.Any(f => k.StartsWith(f.RelativePath + "/", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
 
         var updated = new ConcurrentDictionary<string, string>(manifest);
-        var errors = new ConcurrentBag<(string, string)>();
+        var errors = new ConcurrentBag<(string, string)>(inaccessible.Select(f => (f.RelativePath, f.Error)));
         var completed = 0;
 
         await Parallel.ForEachAsync(
@@ -58,6 +65,7 @@ public sealed class ChecksumUpdateService(IFileSystemEnumerator fileSystemEnumer
             updated.TryRemove(deleted, out _);
         }
 
-        return new ChecksumUpdateResult(updated, newFiles, deletedFiles, [.. errors]);
+        var added = newFiles.Where(updated.ContainsKey).ToList();
+        return new ChecksumUpdateResult(updated, added, deletedFiles, [.. errors]);
     }
 }

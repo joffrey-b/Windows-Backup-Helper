@@ -11,6 +11,8 @@ namespace WindowsBackupHelper.Win.Robocopy;
 /// </summary>
 public sealed class RobocopyProcessRunner(string robocopyExecutablePath = "robocopy.exe") : IRobocopyProcessRunner
 {
+    private const int CommandLineTooLong = 206; // ERROR_FILENAME_EXCED_RANGE
+
     public async Task<RobocopyProcessResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(arguments);
@@ -52,9 +54,18 @@ public sealed class RobocopyProcessRunner(string robocopyExecutablePath = "roboc
             }
         };
 
+        // Checked before starting: even a process that is killed right away can already have
+        // deleted something.
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             process.Start();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == CommandLineTooLong)
+        {
+            throw new InvalidOperationException(
+                "The exclusion rules match too many separate files and folders to pass to Robocopy. " +
+                "Exclude whole folders, or use a plain name pattern such as *.tmp, instead.", ex);
         }
         catch (System.ComponentModel.Win32Exception ex)
         {

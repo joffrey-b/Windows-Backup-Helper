@@ -24,9 +24,12 @@ public sealed partial class FolderPairEditorViewModel : ObservableObject
     public FolderPair Pair { get; }
 
     // FolderPair is a plain Core POCO (no INotifyPropertyChanged, by design — Core stays
-    // UI-framework-agnostic). Mirroring the two path fields here means the Browse commands
-    // can update them and have the bound TextBoxes actually refresh; SaveAsync copies the
-    // final values back into Pair before persisting.
+    // UI-framework-agnostic). Mirroring its fields here means the Browse commands can update
+    // them and have the bound TextBoxes actually refresh, and that Cancel really discards what
+    // was typed; SaveAsync copies the final values back into Pair before persisting.
+    [ObservableProperty]
+    private string? _name;
+
     [ObservableProperty]
     private string _sourcePath;
 
@@ -106,6 +109,7 @@ public sealed partial class FolderPairEditorViewModel : ObservableObject
         _appSettingsCache = appSettingsCache;
         _jobOptionOverrides = jobOptionOverrides;
         Pair = pair;
+        _name = pair.Name;
         _sourcePath = pair.SourcePath;
         _destinationPath = pair.DestinationPath;
         _sourceCredentialTargetId = pair.SourceCredentialTargetId;
@@ -303,6 +307,7 @@ public sealed partial class FolderPairEditorViewModel : ObservableObject
             return;
         }
 
+        Pair.Name = Name;
         Pair.SourcePath = SourcePath;
         Pair.DestinationPath = DestinationPath;
         Pair.SourceCredentialTargetId = SourceCredentialTargetId;
@@ -387,17 +392,7 @@ public sealed partial class FolderPairEditorViewModel : ObservableObject
             await _verificationSettingsRepository.DeleteAsync(removedVerificationSettingsId);
         }
 
-        foreach (var rule in ExclusionRules)
-        {
-            if (rule.Id == 0)
-            {
-                rule.Id = await _exclusionRuleRepository.InsertAsync(rule);
-            }
-            else
-            {
-                await _exclusionRuleRepository.UpdateAsync(rule);
-            }
-        }
+        await _exclusionRuleRepository.SaveForFolderPairAsync(Pair.Id, ExclusionRules);
 
         DialogResult = true;
         window.DialogResult = true;

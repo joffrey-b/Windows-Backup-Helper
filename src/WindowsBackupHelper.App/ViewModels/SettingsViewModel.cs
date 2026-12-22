@@ -12,6 +12,8 @@ namespace WindowsBackupHelper.App.ViewModels;
 public sealed partial class SettingsViewModel(
     AppSettingsRepository repository, RobocopyOptionSetRepository optionSetRepository, AppSettingsCache cache) : ObservableObject
 {
+    private const int MaxLogRetentionDays = 36500;
+
     private AppSettings? _appSettings;
 
     [ObservableProperty]
@@ -27,6 +29,18 @@ public sealed partial class SettingsViewModel(
     private int? _defaultFlacWorkers = 8;
 
     [ObservableProperty]
+    private bool _mirrorSafetyEnabled = true;
+
+    [ObservableProperty]
+    private int? _mirrorSafetySourceDropPercent;
+
+    [ObservableProperty]
+    private int? _mirrorSafetyDeletePercent;
+
+    [ObservableProperty]
+    private int? _logRetentionDays;
+
+    [ObservableProperty]
     private RobocopyOptionSet? _defaultOptionSet;
 
     [ObservableProperty]
@@ -39,6 +53,10 @@ public sealed partial class SettingsViewModel(
         NotificationsEnabled = _appSettings.NotificationsEnabled;
         DefaultChecksumWorkers = _appSettings.DefaultChecksumWorkers;
         DefaultFlacWorkers = _appSettings.DefaultFlacWorkers;
+        MirrorSafetyEnabled = _appSettings.MirrorSafetyEnabled;
+        MirrorSafetySourceDropPercent = _appSettings.MirrorSafetySourceDropPercent;
+        MirrorSafetyDeletePercent = _appSettings.MirrorSafetyDeletePercent;
+        LogRetentionDays = _appSettings.LogRetentionDays;
         var defaultOptionSet = await optionSetRepository.GetByIdAsync(_appSettings.DefaultRobocopyOptionSetId);
 
         // App-level defaults are the top of the inheritance chain — there's no level above to
@@ -100,12 +118,25 @@ public sealed partial class SettingsViewModel(
             return;
         }
 
+        if (MirrorSafetySourceDropPercent is not (>= 1 and <= 100) || MirrorSafetyDeletePercent is not (>= 1 and <= 100) ||
+            LogRetentionDays is not (>= 0 and <= MaxLogRetentionDays))
+        {
+            MessageBox.Show(
+                $"The two mirror safety percentages must be between 1 and 100, and the number of days to keep logs between 0 and {MaxLogRetentionDays}.",
+                "Invalid values", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         await optionSetRepository.UpdateAsync(DefaultOptionSet);
 
         _appSettings.FlacExecutablePath = FlacExecutablePath;
         _appSettings.NotificationsEnabled = NotificationsEnabled;
         _appSettings.DefaultChecksumWorkers = DefaultChecksumWorkers.Value;
         _appSettings.DefaultFlacWorkers = DefaultFlacWorkers.Value;
+        _appSettings.MirrorSafetyEnabled = MirrorSafetyEnabled;
+        _appSettings.MirrorSafetySourceDropPercent = MirrorSafetySourceDropPercent.Value;
+        _appSettings.MirrorSafetyDeletePercent = MirrorSafetyDeletePercent.Value;
+        _appSettings.LogRetentionDays = LogRetentionDays.Value;
         await repository.UpdateAsync(_appSettings);
         cache.Update(_appSettings);
 

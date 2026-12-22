@@ -9,7 +9,11 @@ public enum ScheduleFrequency
 public sealed record ScheduleTriggerInfo(ScheduleFrequency Frequency, TimeSpan TimeOfDay, IReadOnlyList<DayOfWeek> DaysOfWeek);
 
 /// <summary>The OS task's own state, for drift detection against ScheduleMetadata's cached fields.</summary>
-public sealed record LiveTaskInfo(string TaskName, string? TriggerDescription, bool IsEnabled, DateTime? LastRunTime, int? LastTaskResult);
+/// <param name="Trigger">The schedule in this app's own terms, or null when someone set up a trigger in
+/// Task Scheduler that the schedule editor has no way to show.</param>
+public sealed record LiveTaskInfo(
+    string TaskName, string? TriggerDescription, bool IsEnabled, DateTime? LastRunTime, int? LastTaskResult,
+    ScheduleTriggerInfo? Trigger = null);
 
 /// <summary>
 /// Abstracts Windows Task Scheduler registration. Tasks live under a dedicated

@@ -6,6 +6,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Drift-detection banner: ScheduleMetadata's cached fields vs. the live OS task. -->
@@ -29,8 +31,9 @@
             <DockPanel Grid.Column="0" Margin="0,0,10,0">
                 <TextBlock DockPanel.Dock="Top" Text="Jobs" FontWeight="Bold" FontSize="16" Margin="0,0,0,4" />
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="Add job" Command="{Binding AddJobCommand}" Width="90" Margin="0,0,8,0" />
-                    <Button Content="Delete" Command="{Binding DeleteJobCommand}" Width="90" />
+                    <Button Content="Add job" Command="{Binding AddJobCommand}" Width="70" Margin="0,0,6,0" />
+                    <Button Content="Delete" Command="{Binding DeleteJobCommand}" Width="60" Margin="0,0,6,0" />
+                    <Button Content="Run several..." Command="{Binding RunSeveralJobsCommand}" Width="104" FontWeight="Bold" />
                 </StackPanel>
                 <ListBox ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" DisplayMemberPath="Name" />
             </DockPanel>
@@ -41,7 +44,6 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -113,19 +115,26 @@
                     <Button Content="Schedule..." Command="{Binding ScheduleSelectedJobCommand}" Width="100" Margin="0,0,8,0" />
                     <Button Content="Dry run (preview)" Command="{Binding DryRunJobCommand}" Width="130" Margin="0,0,8,0" />
                     <Button Content="Run job" Command="{Binding RunJobCommand}" Width="100" FontWeight="Bold" />
-                    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="DarkSlateGray" />
                 </StackPanel>
 
-                <Border Grid.Row="4" Background="#80000000" Visibility="{Binding IsBusy, Converter={x:Static local:BoolToVisibilityConverter.Instance}}">
-                    <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="260">
-                        <TextBlock Text="Running..." Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" Margin="8,8,8,4" />
-                        <ProgressBar IsIndeterminate="True" Height="6" Margin="8,0,8,4" />
-                        <TextBlock Text="{Binding RunProgressText}" TextWrapping="Wrap" TextAlignment="Center"
-                                   Foreground="White" HorizontalAlignment="Center" Margin="8,0,8,8" MaxWidth="300" />
-                        <Button Content="Cancel job" Command="{Binding CancelRunningJobCommand}" Padding="8,2" HorizontalAlignment="Center" Margin="0,0,0,8" />
-                    </StackPanel>
-                </Border>
             </Grid>
         </Grid>
+
+        <!-- Outside the job detail panel, which is disabled while no job is selected: several jobs
+             can be run, and cancelled, without selecting one. -->
+        <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="DarkSlateGray" />
+
+        <Border Grid.Row="3" Background="#80000000" Margin="0,8,0,0"
+                Visibility="{Binding IsBusy, Converter={x:Static local:BoolToVisibilityConverter.Instance}}">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center" Width="560" Margin="8">
+                <TextBlock Text="{Binding RunTitle, TargetNullValue='Working...'}" Foreground="White" FontWeight="Bold"
+                           TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,0,0,2" />
+                <TextBlock Text="{Binding RunPairText}" Foreground="White" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                <ProgressBar IsIndeterminate="{Binding IsRunFractionUnknown}" Value="{Binding RunFraction, Mode=OneWay}" Maximum="1" Height="8" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding RunProgressText}" TextWrapping="Wrap" TextAlignment="Center" MinHeight="32"
+                           Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                <Button Content="Cancel job" Command="{Binding CancelRunningJobCommand}" Padding="8,2" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

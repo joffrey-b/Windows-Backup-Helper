@@ -23,12 +23,20 @@ public sealed class SchemaMigrator
     public void Migrate(SqliteConnection connection)
     {
         var pendingMigrations = DiscoverMigrations()
-            .Where(m => m.Version > GetUserVersion(connection))
-            .OrderBy(m => m.Version);
+            .Where(m => m.Version > GetUserVersion(connection, transaction: null))
+            .OrderBy(m => m.Version)
+            .ToList();
 
         foreach (var migration in pendingMigrations)
         {
+            // Takes the write lock right away, waiting for anyone else holding it. That can be a
+            // second process applying this same migration (two scheduled jobs starting together
+            // after an update), so whether it is still needed has to be asked again from here.
             using var transaction = connection.BeginTransaction();
+            if (GetUserVersion(connection, transaction) >= migration.Version)
+            {
+                continue;
+            }
 
             using (var stream = _resourceAssembly.GetManifestResourceStream(migration.ResourceName))
             {
@@ -82,9 +90,10 @@ public sealed class SchemaMigrator
         return migrations;
     }
 
-    private static long GetUserVersion(SqliteConnection connection)
+    private static long GetUserVersion(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "PRAGMA user_version;";
         return Convert.ToInt64(command.ExecuteScalar());
     }

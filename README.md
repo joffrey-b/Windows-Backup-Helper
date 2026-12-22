@@ -18,8 +18,11 @@ manifest and/or a FLAC audio integrity audit.
 - **Jobs and folder pairs** — group related source → destination copies together and run them as
   one unit, or run a single pair on its own.
 - **Dry run** — preview exactly what Robocopy would do before anything actually changes on disk.
-- **Live progress** — see how many files have been copied so far while a job is running, with a
-  Cancel button if you need to stop it.
+- **Live progress** — see which folder pair is running and how much is left to copy, with a Cancel
+  button if you need to stop it. The PC won't fall asleep halfway through.
+- **Run several jobs in a row** — tick the ones you want and walk away.
+- **Made for rotated backup disks** — drives that aren't plugged in are skipped, and the Disks tab
+  shows when each disk was last backed up to, even if they all share one drive letter.
 - **Scheduling** — hand a job off to Windows Task Scheduler to run automatically, with no need to
   keep the app open.
 - **Verification** — optional SHA256 checksum manifests (great for cold/archival backups) and a
@@ -30,7 +33,9 @@ manifest and/or a FLAC audio integrity audit.
   open Robocopy's own log file.
 - **Safety first** — the app always asks for confirmation before running anything destructive
   (Mirror, Purge, or Move), and lets you delete a job or pair without losing its history.
-- **Desktop notifications** when a job finishes, even if the app is minimized to the tray.
+- **Mirror safety check** — if the source comes up empty or has lost much of its files, or most of
+  the backup would be deleted, a mirror run stops and asks instead of wiping your backup.
+- **Desktop notifications** when a job finishes, including scheduled ones.
 - **Credentials stay in Windows** — NAS logins are stored in Windows Credential Manager, never in
   the app's own database (see [Trust & privacy](#trust--privacy)).
 

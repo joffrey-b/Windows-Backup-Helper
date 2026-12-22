@@ -32,6 +32,14 @@ the reference FLAC tools locally too, e.g. via
 downloading a build from [xiph.org's FLAC releases](https://ftp.osuosl.org/pub/xiph/releases/flac/)
 and adding its folder to `PATH`.
 
+To try out a development build without touching the installed app's jobs, history and logs, point it
+at another data folder:
+
+```powershell
+$env:WINDOWS_BACKUP_HELPER_DATA = "$env:TEMP\wbh-dev"
+dotnet run --project src/WindowsBackupHelper.App
+```
+
 ## Publishing a build locally
 
 ```

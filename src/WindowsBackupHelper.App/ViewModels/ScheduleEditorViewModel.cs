@@ -73,16 +73,42 @@ public sealed partial class ScheduleEditorViewModel : ObservableObject
             RunWhetherUserLoggedOnOrNot = _existing.RunWhetherUserLoggedOnOrNot;
 
             var liveInfo = _taskSchedulerService.GetLiveTaskInfo(_existing.TaskSchedulerTaskName);
-            StatusMessage = liveInfo is null
-                ? "This schedule's task no longer exists in Task Scheduler — saving will recreate it."
-                : $"Current OS task trigger: {liveInfo.TriggerDescription}";
+            StatusMessage = liveInfo switch
+            {
+                null => "This schedule's task no longer exists in Task Scheduler — saving will recreate it.",
+                { Trigger: null } => $"This schedule was changed in Task Scheduler to something this window can't show " +
+                    $"({liveInfo.TriggerDescription}). Saving will replace it with what is selected here.",
+                _ => $"Current OS task trigger: {liveInfo.TriggerDescription}",
+            };
+            if (liveInfo?.Trigger is { } trigger)
+            {
+                ShowTrigger(trigger);
+            }
         }
+    }
+
+    private void ShowTrigger(ScheduleTriggerInfo trigger)
+    {
+        Frequency = trigger.Frequency;
+        TimeOfDay = trigger.TimeOfDay.ToString(@"hh\:mm");
+        if (trigger.Frequency != ScheduleFrequency.Weekly)
+        {
+            return;
+        }
+
+        Sunday = trigger.DaysOfWeek.Contains(DayOfWeek.Sunday);
+        Monday = trigger.DaysOfWeek.Contains(DayOfWeek.Monday);
+        Tuesday = trigger.DaysOfWeek.Contains(DayOfWeek.Tuesday);
+        Wednesday = trigger.DaysOfWeek.Contains(DayOfWeek.Wednesday);
+        Thursday = trigger.DaysOfWeek.Contains(DayOfWeek.Thursday);
+        Friday = trigger.DaysOfWeek.Contains(DayOfWeek.Friday);
+        Saturday = trigger.DaysOfWeek.Contains(DayOfWeek.Saturday);
     }
 
     /// <returns>true if saved successfully and the dialog should close.</returns>
     public async Task<bool> SaveAsync(string? windowsAccountPassword)
     {
-        if (!TimeSpan.TryParse(TimeOfDay, out var timeOfDay))
+        if (!ScheduleTime.TryParse(TimeOfDay, out var timeOfDay))
         {
             MessageBox.Show("Time must be in HH:mm format (24-hour).", "Invalid time", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
@@ -121,9 +147,7 @@ public sealed partial class ScheduleEditorViewModel : ObservableObject
         catch (Exception ex)
         {
             // RegisterTaskDefinition is a COM call into Task Scheduler -- a wrong Windows
-            // account password or an access-denied condition throws here, and with no
-            // DispatcherUnhandledException handler anywhere in the app, letting this escape
-            // Save_Click's async void would crash the whole application.
+            // account password or an access-denied condition throws here.
             MessageBox.Show($"Couldn't save the schedule: {ex.Message}", "Schedule save failed", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
@@ -148,14 +172,25 @@ public sealed partial class ScheduleEditorViewModel : ObservableObject
         return true;
     }
 
-    public async Task RemoveScheduleAsync()
+    /// <returns>true if there is no schedule any more and the dialog should close.</returns>
+    public async Task<bool> RemoveScheduleAsync()
     {
         if (_existing is null)
         {
-            return;
+            return true;
         }
 
-        _taskSchedulerService.DeleteTask(_existing.TaskSchedulerTaskName);
+        try
+        {
+            _taskSchedulerService.DeleteTask(_existing.TaskSchedulerTaskName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Couldn't remove the schedule: {ex.Message}", "Schedule removal failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+
         await _scheduleMetadataRepository.DeleteAsync(_existing.Id);
+        return true;
     }
 }

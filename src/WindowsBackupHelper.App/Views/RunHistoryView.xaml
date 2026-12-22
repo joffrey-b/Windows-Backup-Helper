@@ -27,28 +27,32 @@
                 <DataGridTextColumn Header="Job" Binding="{Binding JobName}" Width="*" />
                 <DataGridCheckBoxColumn Header="Job referenced" Binding="{Binding JobReferenced}" />
                 <DataGridTextColumn Header="Trigger" Binding="{Binding Run.TriggerType}" />
-                <DataGridTextColumn Header="Started (UTC)" Binding="{Binding Run.StartedUtc}" />
-                <DataGridTextColumn Header="Completed (UTC)" Binding="{Binding Run.CompletedUtc}" />
+                <DataGridTextColumn Header="Started" Binding="{Binding Started}" />
+                <DataGridTextColumn Header="Completed" Binding="{Binding Completed}" />
                 <DataGridCheckBoxColumn Header="Dry run" Binding="{Binding Run.WasDryRun}" />
-                <DataGridTextColumn Header="Outcome" Binding="{Binding Run.OverallOutcome}" />
+                <DataGridTextColumn Header="Outcome" Binding="{Binding Outcome}" />
+                <DataGridTextColumn Header="Notes" Binding="{Binding Run.Notes}" Width="*" />
             </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="2" Text="Folder pair results for selected run" FontWeight="Bold" Margin="0,8,0,4" />
+        <TextBlock Grid.Row="2" Margin="0,8,0,4"><Run Text="Folder pair results for selected run" FontWeight="Bold" /><Run Text=" (double-click one to open its Robocopy log)" Foreground="Gray" /></TextBlock>
 
         <DataGrid Grid.Row="3" ItemsSource="{Binding SelectedRunResults}" AutoGenerateColumns="False" IsReadOnly="True"
                   MouseDoubleClick="ResultsDataGrid_MouseDoubleClick">
             <DataGrid.Columns>
                 <DataGridCheckBoxColumn Header="Pair referenced" Binding="{Binding PairReferenced}" />
+                <DataGridTextColumn Header="Destination" Binding="{Binding Result.DestinationPath}" Width="2*" MinWidth="180" />
+                <DataGridTextColumn Header="Disk" Binding="{Binding Disk}" />
                 <DataGridTextColumn Header="Exit code" Binding="{Binding Result.RobocopyExitCode}" />
-                <DataGridTextColumn Header="Summary" Binding="{Binding Result.RobocopyOutcomeSummary}" Width="*" />
+                <DataGridTextColumn Header="Summary" Binding="{Binding Result.RobocopyOutcomeSummary}" Width="2*" MinWidth="140" />
                 <DataGridTextColumn Header="Files copied" Binding="{Binding Result.FilesCopied}" />
                 <DataGridTextColumn Header="Size copied" Binding="{Binding Result.BytesCopied, Converter={x:Static local:ByteSizeConverter.Instance}}" />
+                <DataGridTextColumn Header="Speed" Binding="{Binding Result.AverageSpeedBytesPerSec, Converter={x:Static local:ByteSizeConverter.Instance}, ConverterParameter=/s}" />
                 <DataGridTextColumn Header="Extra files" Binding="{Binding Result.FilesExtras}" />
-                <DataGridTextColumn Header="Checksum" Binding="{Binding Result.ChecksumOutcomeSummary}" Width="*" />
-                <DataGridTextColumn Header="FLAC" Binding="{Binding Result.FlacOutcomeSummary}" Width="*" />
-                <DataGridTextColumn Header="Error" Binding="{Binding Result.ErrorMessage}" Width="*" />
-                <DataGridTextColumn Header="Log file (double-click a row to open)" Binding="{Binding Result.RobocopyLogFilePath}" Width="*" />
+                <DataGridTextColumn Header="Checksum" Binding="{Binding Result.ChecksumOutcomeSummary}" Width="*" MinWidth="70" />
+                <DataGridTextColumn Header="FLAC" Binding="{Binding Result.FlacOutcomeSummary}" Width="*" MinWidth="50" />
+                <DataGridTextColumn Header="Error" Binding="{Binding Result.ErrorMessage}" Width="*" MinWidth="80" />
+                <DataGridTextColumn Header="Log file" Binding="{Binding Result.RobocopyLogFilePath}" Width="80" />
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

@@ -15,10 +15,12 @@ public sealed class AppSettingsRepository(IDbConnection connection)
             """
             INSERT INTO AppSettings (
                 Id, FlacExecutablePath, DefaultRobocopyOptionSetId, NotificationsEnabled,
-                DefaultChecksumWorkers, DefaultFlacWorkers
+                DefaultChecksumWorkers, DefaultFlacWorkers, MirrorSafetyEnabled,
+                MirrorSafetyDeletePercent, MirrorSafetySourceDropPercent, LogRetentionDays
             ) VALUES (
                 @Id, @FlacExecutablePath, @DefaultRobocopyOptionSetId, @NotificationsEnabled,
-                @DefaultChecksumWorkers, @DefaultFlacWorkers
+                @DefaultChecksumWorkers, @DefaultFlacWorkers, @MirrorSafetyEnabled,
+                @MirrorSafetyDeletePercent, @MirrorSafetySourceDropPercent, @LogRetentionDays
             )
             """,
             settings);
@@ -31,7 +33,11 @@ public sealed class AppSettingsRepository(IDbConnection connection)
                 DefaultRobocopyOptionSetId = @DefaultRobocopyOptionSetId,
                 NotificationsEnabled = @NotificationsEnabled,
                 DefaultChecksumWorkers = @DefaultChecksumWorkers,
-                DefaultFlacWorkers = @DefaultFlacWorkers
+                DefaultFlacWorkers = @DefaultFlacWorkers,
+                MirrorSafetyEnabled = @MirrorSafetyEnabled,
+                MirrorSafetyDeletePercent = @MirrorSafetyDeletePercent,
+                MirrorSafetySourceDropPercent = @MirrorSafetySourceDropPercent,
+                LogRetentionDays = @LogRetentionDays
             WHERE Id = @Id
             """,
             settings);

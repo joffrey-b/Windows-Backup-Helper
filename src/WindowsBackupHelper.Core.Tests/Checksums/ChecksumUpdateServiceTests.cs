@@ -67,6 +67,31 @@ public sealed class ChecksumUpdateServiceTests
     }
 
     [Fact]
+    public async Task UpdateAsync_FilesInAFolderThatCannotBeRead_KeepTheirChecksums()
+    {
+        var enumerator = new FakeFileSystemEnumerator { InaccessibleFolders = [new InaccessibleFolder("locked", "Access denied")] };
+        var manifest = new Dictionary<string, string> { ["locked/a.txt"] = "digest", ["locked-out.txt"] = "digest" };
+
+        var result = await new ChecksumUpdateService(enumerator, new FakeFileHasher()).UpdateAsync(Root, manifest);
+
+        Assert.Equal(["locked-out.txt"], result.Removed);
+        Assert.True(result.UpdatedEntries.ContainsKey("locked/a.txt"));
+        Assert.Equal("locked", Assert.Single(result.Errors).RelativePath);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_NewFileThatCannotBeRead_IsAnError_NotAnAddition()
+    {
+        var enumerator = new FakeFileSystemEnumerator(new FileSystemEntry("busy.txt", false));
+        var hasher = new FakeFileHasher(throwsForAbsolutePath: [ChecksumFileDiscovery.ToAbsolutePath(Root, "busy.txt")]);
+
+        var result = await new ChecksumUpdateService(enumerator, hasher).UpdateAsync(Root, new Dictionary<string, string>());
+
+        Assert.Empty(result.Added);
+        Assert.Single(result.Errors);
+    }
+
+    [Fact]
     public async Task UpdateAsync_NoChanges_ReturnsManifestUnchanged()
     {
         var enumerator = new FakeFileSystemEnumerator(new FileSystemEntry("same.txt", false));

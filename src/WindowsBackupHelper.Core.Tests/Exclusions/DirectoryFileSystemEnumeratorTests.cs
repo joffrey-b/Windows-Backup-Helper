@@ -26,4 +26,21 @@ public sealed class DirectoryFileSystemEnumeratorTests : IDisposable
         Assert.Contains(entries, e => e.RelativePath == "root-file.txt" && !e.IsDirectory);
         Assert.DoesNotContain(entries, e => e.RelativePath.Contains('\\'));
     }
+
+    [Fact]
+    public void Enumerate_MissingRoot_Throws() =>
+        Assert.Throws<DirectoryNotFoundException>(() => new DirectoryFileSystemEnumerator().Enumerate(Path.Combine(_root, "nope")).ToList());
+
+    [Fact]
+    public void Enumerate_DriveRoot_ListsTheDrive_NotTheCurrentFolderOnIt()
+    {
+        // Regression test: "C:\" used to be trimmed to "C:", which means "wherever the app was
+        // started from on that drive".
+        var driveRoot = Path.GetPathRoot(Path.GetFullPath(_root))!;
+        var expected = new DirectoryInfo(driveRoot).GetFileSystemInfos().Select(e => e.Name).ToHashSet();
+
+        var first = new DirectoryFileSystemEnumerator().Enumerate(driveRoot).First();
+
+        Assert.Contains(first.RelativePath, expected);
+    }
 }

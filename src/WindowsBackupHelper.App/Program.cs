@@ -62,6 +62,7 @@ public static class Program
             var runHistory = await jobExecutionService.RunJobAsync(job, pairs, RunTriggerType.Scheduled, dryRun: false);
 
             Console.WriteLine($"Job '{job.Name}' finished: {runHistory.OverallOutcome}.");
+            CompositionRoot.CleanUpOldLogs(services);
             return runHistory.OverallOutcome is RunOutcome.Success or RunOutcome.SuccessWithMismatches ? 0 : 1;
         }
         catch (Exception ex)

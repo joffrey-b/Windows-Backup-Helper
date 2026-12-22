@@ -20,8 +20,9 @@ public sealed record ExclusionResolutionResult
 /// so those rules pass straight through as a single token and never touch the filesystem
 /// enumerator ("pattern collapsing"). Everything else (regex rules, and wildcard rules that
 /// include a path separator, e.g. "Disc 1/*.flac") needs this process to pre-enumerate the
-/// tree and resolve the rule to the concrete relative paths it matches, since Robocopy has
-/// no regex support and no notion of a path-scoped wildcard.
+/// tree and resolve the rule to the concrete paths it matches, since Robocopy has no regex
+/// support and no notion of a path-scoped wildcard. Those are handed over as full paths:
+/// Robocopy silently ignores a relative path like "Disc 1\track.flac" in /XF and /XD.
 /// </summary>
 public sealed class ExclusionRuleResolver(IFileSystemEnumerator fileSystemEnumerator)
 {
@@ -55,8 +56,17 @@ public sealed class ExclusionRuleResolver(IFileSystemEnumerator fileSystemEnumer
         {
             var compiled = needsEnumeration.Select(r => (Rule: r, Regex: BuildRegex(r))).ToList();
 
-            foreach (var entry in fileSystemEnumerator.Enumerate(rootPath))
+            var inaccessible = new List<InaccessibleFolder>();
+            var excludedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in fileSystemEnumerator.Enumerate(rootPath, inaccessible))
             {
+                // Everything below an excluded folder is excluded with it. Listing it again
+                // would only eat into the command line's limited length.
+                if (IsInsideAny(excludedFolders, entry.RelativePath))
+                {
+                    continue;
+                }
+
                 foreach (var (rule, regex) in compiled)
                 {
                     if (!MatchesTargetType(rule.TargetType, entry.IsDirectory))
@@ -80,10 +90,19 @@ public sealed class ExclusionRuleResolver(IFileSystemEnumerator fileSystemEnumer
                         var resolvedTargetType = rule.TargetType == ExclusionTargetType.Both
                             ? (entry.IsDirectory ? ExclusionTargetType.Directory : ExclusionTargetType.File)
                             : rule.TargetType;
-                        AddToken(resolvedTargetType, entry.RelativePath, excludeFiles, excludeDirs);
+                        AddToken(resolvedTargetType, ToFullPath(rootPath, entry.RelativePath), excludeFiles, excludeDirs);
+                        if (entry.IsDirectory)
+                        {
+                            excludedFolders.Add(entry.RelativePath);
+                        }
+
+                        break; // One match is enough; a second rule can't exclude it any further.
                     }
                 }
             }
+
+            warnings.AddRange(inaccessible.Select(f =>
+                $"Exclusion rules could not be checked inside '{f.RelativePath}': {f.Error}"));
         }
 
         var estimatedLength = EstimateCommandLineLength(excludeFiles, excludeDirs);
@@ -112,6 +131,28 @@ public sealed class ExclusionRuleResolver(IFileSystemEnumerator fileSystemEnumer
         rule.PatternType == ExclusionPatternType.Wildcard && !ContainsPathSeparator(rule.Pattern);
 
     private static bool ContainsPathSeparator(string pattern) => pattern.Contains('/') || pattern.Contains('\\');
+
+    /// <summary>Always joins with a backslash, whatever this runs on: the result is for Robocopy.</summary>
+    private static string ToFullPath(string rootPath, string relativePath) =>
+        rootPath.Replace('/', '\\').TrimEnd('\\') + '\\' + relativePath.Replace('/', '\\');
+
+    private static bool IsInsideAny(HashSet<string> folders, string relativePath)
+    {
+        if (folders.Count == 0)
+        {
+            return false;
+        }
+
+        for (var slash = relativePath.LastIndexOf('/'); slash > 0; slash = relativePath.LastIndexOf('/', slash - 1))
+        {
+            if (folders.Contains(relativePath[..slash]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool MatchesTargetType(ExclusionTargetType targetType, bool isDirectory) => targetType switch
     {

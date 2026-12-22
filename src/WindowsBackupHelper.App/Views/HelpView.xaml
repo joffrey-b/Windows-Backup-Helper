@@ -25,7 +25,17 @@
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
                            Text="A checkbox is either on or off — there's no third 'inherit' state to worry about. Ticking 'Override... for this job/pair' takes a snapshot of what's currently in effect, so you only need to change the one or two options you actually care about; everything else already matches what would have applied anyway. Unticking it removes the override entirely and goes back to inheriting from the level below." />
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,16" Foreground="#B71C1C"
-                           Text="Mirror (/MIR), Purge (/PURGE) and Move (/MOVE) are destructive: they delete files at the destination (or source, for Move) to match the other side. The app always asks for confirmation before running a job with any of these enabled — read that dialog carefully, especially the first time you run a new job." />
+                           Text="Mirror (/MIR), Purge (/PURGE) and Move (/MOVE, /MOV) are destructive: they delete files at the destination (or source, for Move) to match the other side. The app always asks for confirmation before running a job with any of these enabled — read that dialog carefully, especially the first time you run a new job." />
+
+                <TextBlock Text="Mirror safety check" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,16"
+                           Text="A mirror copies deletions too, so an empty or half-missing source would wipe the backup along with it. Before every mirror or purge run, the app first checks what it would delete, and stops to ask you if the source is empty, if it lost a large part of its files since the last run, or if most of the backup would be deleted. You can adjust or turn this off in Settings. A scheduled run has nobody to ask, so it leaves the backup untouched and reports a failure." />
+
+                <TextBlock Text="Several disks, and running several jobs" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                           Text="A folder pair whose drive isn't plugged in is skipped, and the rest of the job runs normally, so there is no need to untick it by hand. The Disks tab shows when each disk was last backed up to; disks are told apart by their serial number, even if they all use the same drive letter." />
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,16"
+                           Text="'Run several...' under the job list runs the jobs you tick one after another. The PC won't go to sleep by itself while a job is running." />
 
                 <TextBlock Text="Verification (optional, per folder pair)" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
@@ -41,11 +51,11 @@
 
                 <TextBlock Text="Exclusion rules (optional, per folder pair)" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,16"
-                           Text="Wildcard patterns (e.g. *.tmp, Thumbs.db) are handed straight to Robocopy. A wildcard with a path in it (e.g. Disc 1/*.flac) or a regex rule is resolved against the actual folder tree before the run, so Robocopy still gets a plain list of names to skip." />
+                           Text="Wildcard patterns (e.g. *.tmp, Thumbs.db) are handed straight to Robocopy. A wildcard with a path in it (e.g. Disc 1/*.flac) or a regex rule is resolved against the actual folder tree before the run, so Robocopy still gets a plain list of files and folders to skip." />
 
                 <TextBlock Text="Run History tab" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,16"
-                           Text="Every run (manual or scheduled) is logged here with its outcome and a link to Robocopy's own log file. Exit codes 0-7 all mean success (they're a bitmask of what changed — files copied, extra files present, mismatches, etc.); only 8 and above indicate a real failure." />
+                           Text="Every run (manual or scheduled) is logged here with its outcome and a link to Robocopy's own log file. Log files are deleted after 90 days unless you change that in Settings; the history itself is kept. Exit codes 0-7 all mean success (they're a bitmask of what changed — files copied, extra files present, mismatches, etc.); only 8 and above indicate a real failure." />
 
                 <TextBlock Text="Trust and privacy" FontWeight="Bold" FontSize="13" Margin="0,0,0,4" />
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"

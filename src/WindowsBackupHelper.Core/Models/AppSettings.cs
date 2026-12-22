@@ -15,4 +15,16 @@ public sealed class AppSettings
     public bool NotificationsEnabled { get; set; } = true;
     public int DefaultChecksumWorkers { get; set; } = 4;
     public int DefaultFlacWorkers { get; set; } = 8;
+
+    /// <summary>Ask before a mirror/purge run that looks like it would destroy a backup.</summary>
+    public bool MirrorSafetyEnabled { get; set; } = true;
+
+    /// <summary>Ask when at least this share of the files at the destination would be deleted.</summary>
+    public int MirrorSafetyDeletePercent { get; set; } = 75;
+
+    /// <summary>Ask when the source has lost at least this share of its files since the last run.</summary>
+    public int MirrorSafetySourceDropPercent { get; set; } = 25;
+
+    /// <summary>Robocopy logs older than this are deleted automatically; 0 keeps them forever.</summary>
+    public int LogRetentionDays { get; set; } = 90;
 }

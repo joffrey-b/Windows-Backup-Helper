@@ -29,6 +29,13 @@ public sealed class WindowsTaskSchedulerService : ITaskSchedulerService
         taskDefinition.RegistrationInfo.Description = $"Windows Backup Helper scheduled job {jobId}";
         taskDefinition.Settings.Enabled = isEnabled;
 
+        // Task Scheduler's own defaults suit background chores, not backups: skip a run if the PC
+        // was off at that moment, don't start on battery, stop when unplugged, kill after 3 days.
+        taskDefinition.Settings.StartWhenAvailable = true;
+        taskDefinition.Settings.DisallowStartIfOnBatteries = false;
+        taskDefinition.Settings.StopIfGoingOnBatteries = false;
+        taskDefinition.Settings.ExecutionTimeLimit = TimeSpan.Zero;
+
         taskDefinition.Triggers.Clear();
         taskDefinition.Triggers.Add(BuildTrigger(trigger));
 
@@ -80,12 +87,29 @@ public sealed class WindowsTaskSchedulerService : ITaskSchedulerService
             task.Definition.Triggers.Count > 0 ? task.Definition.Triggers[0].ToString() : null,
             task.Enabled,
             task.LastRunTime == DateTime.MinValue ? null : task.LastRunTime,
-            task.LastTaskResult);
+            task.LastTaskResult,
+            task.Definition.Triggers.Count == 1 ? ReadTrigger(task.Definition.Triggers[0]) : null);
     }
+
+    /// <summary>The reverse of BuildTrigger; null for anything BuildTrigger wouldn't have made.</summary>
+    private static ScheduleTriggerInfo? ReadTrigger(Trigger trigger) => trigger switch
+    {
+        DailyTrigger { DaysInterval: 1 } => new ScheduleTriggerInfo(ScheduleFrequency.Daily, trigger.StartBoundary.TimeOfDay, []),
+        WeeklyTrigger { WeeksInterval: 1 } weekly => new ScheduleTriggerInfo(
+            ScheduleFrequency.Weekly, trigger.StartBoundary.TimeOfDay,
+            Enum.GetValues<DayOfWeek>().Where(day => weekly.DaysOfWeek.HasFlag(ToDaysOfTheWeek(day))).ToList()),
+        _ => null,
+    };
 
     private static Trigger BuildTrigger(ScheduleTriggerInfo trigger)
     {
+        // Never in the past: with StartWhenAvailable on, a start time that already went by today
+        // counts as a missed run, and saving the schedule would immediately set off a backup.
         var startBoundary = DateTime.Today.Add(trigger.TimeOfDay);
+        if (startBoundary <= DateTime.Now)
+        {
+            startBoundary = startBoundary.AddDays(1);
+        }
 
         return trigger.Frequency switch
         {

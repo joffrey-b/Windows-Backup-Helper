@@ -45,10 +45,14 @@ public sealed class NotifyIconNotificationService : INotificationService, IDispo
     public void NotifyJobCompleted(string jobName, bool success, string summary)
     {
         _notifyIcon.Visible = true;
-        _notifyIcon.BalloonTipTitle = success ? $"'{jobName}' completed" : $"'{jobName}' finished with problems";
-        _notifyIcon.BalloonTipText = summary;
-        _notifyIcon.BalloonTipIcon = success ? ToolTipIcon.Info : ToolTipIcon.Warning;
-        _notifyIcon.ShowBalloonTip(5000);
+        NotificationText.Show(_notifyIcon, jobName, success, summary);
+    }
+
+    public void NotifyAnswerNeeded(string jobName, string question)
+    {
+        _notifyIcon.Visible = true;
+        _notifyIcon.ShowBalloonTip(
+            NotificationText.TimeoutMilliseconds, $"'{jobName}' is waiting for your answer", NotificationText.Shorten(question), ToolTipIcon.Warning);
     }
 
     public void Dispose()
@@ -56,4 +60,20 @@ public sealed class NotifyIconNotificationService : INotificationService, IDispo
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
     }
+}
+
+internal static class NotificationText
+{
+    public const int TimeoutMilliseconds = 5000;
+
+    /// <summary>Windows cuts a balloon's text off after 255 characters.</summary>
+    private const int MaxLength = 250;
+
+    public static void Show(NotifyIcon icon, string jobName, bool success, string summary) => icon.ShowBalloonTip(
+        TimeoutMilliseconds,
+        success ? $"'{jobName}' completed" : $"'{jobName}' finished with problems",
+        Shorten(summary),
+        success ? ToolTipIcon.Info : ToolTipIcon.Warning);
+
+    public static string Shorten(string text) => text.Length <= MaxLength ? text : text[..(MaxLength - 3)] + "...";
 }

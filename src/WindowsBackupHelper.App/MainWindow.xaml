@@ -17,6 +17,9 @@
         <TabItem x:Name="RunHistoryTab" Header="Run History">
             <views:RunHistoryView DataContext="{Binding RunHistory}" />
         </TabItem>
+        <TabItem x:Name="DisksTab" Header="Disks">
+            <views:DisksView DataContext="{Binding Disks}" />
+        </TabItem>
         <TabItem Header="Verify Backup">
             <views:StandaloneVerificationView DataContext="{Binding StandaloneVerification}" />
         </TabItem>

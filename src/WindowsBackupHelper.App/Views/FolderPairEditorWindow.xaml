@@ -74,7 +74,7 @@
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
             <TextBlock Text="Pair name (optional):" VerticalAlignment="Center" Margin="0,0,4,0" />
-            <TextBox Text="{Binding Pair.Name, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="300" />
         </StackPanel>
 
         <TabControl Grid.Row="2">

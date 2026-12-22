@@ -20,18 +20,34 @@ public static class ChecksumFileDiscovery
         ".tmp", ".part", ".crdownload", ".lnk",
     };
 
-    public static IReadOnlyList<string> FindAllFiles(IFileSystemEnumerator fileSystemEnumerator, string root)
+    /// <param name="inaccessible">Receives the subfolders that couldn't be read.</param>
+    /// <param name="ownFiles">Relative paths of files verification itself writes (the manifest,
+    /// reports). Hashing those would make every later check report them as changed.</param>
+    public static IReadOnlyList<string> FindAllFiles(
+        IFileSystemEnumerator fileSystemEnumerator, string root,
+        ICollection<InaccessibleFolder>? inaccessible = null, IReadOnlySet<string>? ownFiles = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystemEnumerator);
 
-        return fileSystemEnumerator.Enumerate(root)
+        return fileSystemEnumerator.Enumerate(root, inaccessible)
             .Where(e => !e.IsDirectory)
             .Select(e => e.RelativePath)
             .Where(relativePath =>
+                ownFiles?.Contains(relativePath) != true &&
                 !SkipNames.Contains(GetFileName(relativePath)) &&
                 !SkipSuffixes.Contains(GetSuffix(relativePath)))
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>The given files that live under root, as relative manifest-style paths.</summary>
+    public static IReadOnlySet<string> GetOwnFiles(string root, IEnumerable<string> outputPaths)
+    {
+        var fullRoot = Path.GetFullPath(root);
+        return outputPaths
+            .Select(p => Path.GetRelativePath(fullRoot, Path.GetFullPath(p)).Replace('\\', '/'))
+            .Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public static string ToAbsolutePath(string root, string relativePath) =>

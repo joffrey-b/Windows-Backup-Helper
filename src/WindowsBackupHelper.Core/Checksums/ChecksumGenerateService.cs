@@ -11,11 +11,13 @@ public sealed record ChecksumGenerateResult(
 public sealed class ChecksumGenerateService(IFileSystemEnumerator fileSystemEnumerator, IFileHasher fileHasher)
 {
     public async Task<ChecksumGenerateResult> GenerateAsync(
-        string root, int workers = 4, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
+        string root, int workers = 4, CancellationToken cancellationToken = default, IProgress<int>? progress = null,
+        IReadOnlySet<string>? ownFiles = null)
     {
-        var files = ChecksumFileDiscovery.FindAllFiles(fileSystemEnumerator, root);
+        var inaccessible = new List<InaccessibleFolder>();
+        var files = ChecksumFileDiscovery.FindAllFiles(fileSystemEnumerator, root, inaccessible, ownFiles);
         var entries = new ConcurrentDictionary<string, string>();
-        var errors = new ConcurrentBag<(string, string)>();
+        var errors = new ConcurrentBag<(string, string)>(inaccessible.Select(f => (f.RelativePath, f.Error)));
         var completed = 0;
 
         await Parallel.ForEachAsync(

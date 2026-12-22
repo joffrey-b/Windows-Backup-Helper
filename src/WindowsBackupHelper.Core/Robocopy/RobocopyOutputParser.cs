@@ -28,7 +28,10 @@ public static partial class RobocopyOutputParser
     [GeneratedRegex(@"(?<num>\d+(?:\.\d+)?)\s*(?<unit>[kKmMgGtT])?")]
     private static partial Regex ColumnValueRegex();
 
-    [GeneratedRegex(@"^\s*Speed\s*:\s*(?<num>[\d.]+)\s*Bytes/sec", RegexOptions.IgnoreCase)]
+    // Recent Windows versions group the digits ("4 545 454 545", "4,545,454,545"), using
+    // whichever separator the regional settings ask for, so anything but a letter may sit
+    // between them. The "MegaBytes/min" line doesn't match: "Mega" is in the way.
+    [GeneratedRegex(@"^[^:]*:\s*(?<num>\d[^\p{L}:]*)(Bytes|Octets)/s", RegexOptions.IgnoreCase)]
     private static partial Regex SpeedBytesPerSecRegex();
 
     [GeneratedRegex(@"^-{10,}$")]
@@ -88,7 +91,9 @@ public static partial class RobocopyOutputParser
 
             var speedMatch = SpeedBytesPerSecRegex().Match(line);
             if (speedMatch.Success &&
-                double.TryParse(speedMatch.Groups["num"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedSpeed))
+                double.TryParse(
+                    string.Concat(speedMatch.Groups["num"].Value.Where(char.IsAsciiDigit)), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out var parsedSpeed))
             {
                 speed = parsedSpeed;
             }
@@ -124,15 +129,16 @@ public static partial class RobocopyOutputParser
         return new RobocopyCategoryTotals(values[0], values[1], values[2], values[3], values[4], values[5]);
     }
 
+    /// <summary>Robocopy's k/m/g/t are binary units: it prints 50,000,000 bytes as "47.68 m".</summary>
     private static long ToApproximateLong(Match match)
     {
         var number = double.Parse(match.Groups["num"].Value, CultureInfo.InvariantCulture);
         var multiplier = match.Groups["unit"].Success ? char.ToLowerInvariant(match.Groups["unit"].Value[0]) switch
         {
-            'k' => 1_000d,
-            'm' => 1_000_000d,
-            'g' => 1_000_000_000d,
-            't' => 1_000_000_000_000d,
+            'k' => 1024d,
+            'm' => 1024d * 1024,
+            'g' => 1024d * 1024 * 1024,
+            't' => 1024d * 1024 * 1024 * 1024,
             _ => 1d,
         } : 1d;
 

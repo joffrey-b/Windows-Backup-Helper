@@ -154,6 +154,43 @@ public sealed class VerificationRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_ManifestAndReportInsideTheFolder_AreNotChecksummedThemselves()
+    {
+        // Regression test: generating twice used to record the first manifest's own checksum in
+        // the second one, so every later verification reported it as changed.
+        File.WriteAllText(Path.Combine(_root, "a.txt"), "content");
+        var runner = new VerificationRunner(new DirectoryFileSystemEnumerator(), new Sha256FileHasher(), new FakeFlacProcessRunner(new Dictionary<string, FlacProcessResult>()));
+        var settings = NewSettings();
+        settings.ChecksumMode = ChecksumMode.Generate;
+        settings.ChecksumManifestPath = Path.Combine(_root, "manifest.sha256");
+        settings.ChecksumReportOutputPath = Path.Combine(_root, "report.md");
+        await runner.RunAsync(_root, settings);
+        await runner.RunAsync(_root, settings);
+
+        settings.ChecksumMode = ChecksumMode.VerifyAgainstManifest;
+        var result = await runner.RunAsync(_root, settings);
+
+        Assert.Contains("OK: 1, Changed: 0, Missing: 0", result.ChecksumOutcomeSummary);
+        Assert.False(result.ChecksumHasIssues);
+    }
+
+    [Fact]
+    public async Task RunAsync_ChecksumImpossible_StillReportsTheFlacAudit()
+    {
+        var enumerator = new FakeFileSystemEnumerator(new FileSystemEntry("track.flac", false));
+        var runner = new VerificationRunner(enumerator, new FakeFileHasher(), new FakeFlacProcessRunner(new Dictionary<string, FlacProcessResult>()));
+        var settings = NewSettings();
+        settings.ChecksumMode = ChecksumMode.VerifyAgainstManifest;
+        settings.ChecksumManifestPath = Path.Combine(_root, "never-created.sha256");
+        settings.RunFlacAudit = true;
+
+        var result = await runner.RunAsync(_root, settings);
+
+        Assert.Contains("never-created.sha256", result.ErrorMessage);
+        Assert.Contains("1 file(s)", result.FlacOutcomeSummary);
+    }
+
+    [Fact]
     public async Task RunAsync_NeitherChecksumNorFlacConfigured_ReturnsAllNulls()
     {
         var runner = new VerificationRunner(

@@ -10,17 +10,22 @@ using WindowsBackupHelper.Core.Elevation;
 using WindowsBackupHelper.Core.Execution;
 using WindowsBackupHelper.Core.Exclusions;
 using WindowsBackupHelper.Core.Flac;
+using WindowsBackupHelper.Core.Logs;
 using WindowsBackupHelper.Core.Notifications;
+using WindowsBackupHelper.Core.Power;
 using WindowsBackupHelper.Core.Repositories;
 using WindowsBackupHelper.Core.Robocopy;
 using WindowsBackupHelper.Core.Scheduling;
 using WindowsBackupHelper.Core.Smb;
+using WindowsBackupHelper.Core.Storage;
 using WindowsBackupHelper.Win.Credentials;
 using WindowsBackupHelper.Win.Elevation;
 using WindowsBackupHelper.Win.Flac;
+using WindowsBackupHelper.Win.Power;
 using WindowsBackupHelper.Win.Robocopy;
 using WindowsBackupHelper.Win.Scheduling;
 using WindowsBackupHelper.Win.Smb;
+using WindowsBackupHelper.Win.Storage;
 
 namespace WindowsBackupHelper.App;
 
@@ -31,8 +36,14 @@ namespace WindowsBackupHelper.App;
 /// </summary>
 public static class CompositionRoot
 {
-    public static string AppDataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsBackupHelper");
+    /// <summary>Points the app at another folder for its database and logs, so a development
+    /// build can be tried out without touching the installed app's real jobs and history.</summary>
+    private const string DataDirectoryVariable = "WINDOWS_BACKUP_HELPER_DATA";
+
+    public static string AppDataDirectory { get; } =
+        Environment.GetEnvironmentVariable(DataDirectoryVariable) is { Length: > 0 } dataDirectory
+            ? Path.GetFullPath(dataDirectory)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsBackupHelper");
 
     public static async Task<IServiceProvider> BuildAsync(bool includeUi)
     {
@@ -42,7 +53,8 @@ public static class CompositionRoot
 
         var services = new ServiceCollection();
 
-        var connection = new SqliteConnectionFactory(databasePath).OpenConnection();
+        var connectionFactory = new SqliteConnectionFactory(databasePath);
+        var connection = connectionFactory.OpenConnection();
         new SchemaMigrator().Migrate(connection);
         services.AddSingleton<IDbConnection>(connection);
 
@@ -66,6 +78,9 @@ public static class CompositionRoot
         services.AddSingleton<IFileSystemEnumerator, DirectoryFileSystemEnumerator>();
         services.AddSingleton<IFileHasher, Sha256FileHasher>();
         services.AddSingleton<IElevationService, ElevationService>();
+        services.AddSingleton<IVolumeInfoProvider, WindowsVolumeInfoProvider>();
+        services.AddSingleton<IKeepAwakeService, WindowsKeepAwakeService>();
+        services.AddSingleton(new LogCleaner(logDirectory));
         services.AddSingleton<ITaskSchedulerService, WindowsTaskSchedulerService>();
         services.AddSingleton<IFlacProcessRunner>(sp =>
         {
@@ -74,38 +89,45 @@ public static class CompositionRoot
                 settingsCache.Current.FlacExecutablePath is { Length: > 0 } path ? path : "flac.exe");
         });
 
-        // Headless runs have no tray to show a balloon tip from, so they get the no-op
-        // notification service; the interactive app swaps in the real NotifyIcon-backed one.
         if (includeUi)
         {
             services.AddSingleton<INotificationService, NotifyIconNotificationService>();
         }
         else
         {
-            services.AddSingleton<INotificationService, NoOpNotificationService>();
+            services.AddSingleton<INotificationService, HeadlessNotificationService>();
         }
 
-        services.AddSingleton<VerificationRunner>();
+        services.AddSingleton(sp => new VerificationRunner(
+            sp.GetRequiredService<IFileSystemEnumerator>(), sp.GetRequiredService<IFileHasher>(),
+            sp.GetRequiredService<IFlacProcessRunner>(), sp.GetRequiredService<AppSettingsCache>()));
 
+        // Runs happen on background threads while the UI keeps reading and writing on its own, and
+        // a SqliteConnection must not be used by two threads at once, so runs get their own.
+        var runConnection = connectionFactory.OpenConnection();
         services.AddSingleton(sp => new JobExecutionService(
-            sp.GetRequiredService<RobocopyOptionSetRepository>(),
-            sp.GetRequiredService<ExclusionRuleRepository>(),
-            sp.GetRequiredService<CredentialTargetRepository>(),
-            sp.GetRequiredService<VerificationSettingsRepository>(),
-            sp.GetRequiredService<AppSettingsRepository>(),
-            sp.GetRequiredService<RunHistoryRepository>(),
-            sp.GetRequiredService<FolderPairRunResultRepository>(),
+            new RobocopyOptionSetRepository(runConnection),
+            new ExclusionRuleRepository(runConnection),
+            new CredentialTargetRepository(runConnection),
+            new VerificationSettingsRepository(runConnection),
+            new AppSettingsRepository(runConnection),
+            new RunHistoryRepository(runConnection),
+            new FolderPairRunResultRepository(runConnection),
             sp.GetRequiredService<ICredentialStore>(),
             sp.GetRequiredService<ISmbConnectionManager>(),
             sp.GetRequiredService<IRobocopyProcessRunner>(),
             sp.GetRequiredService<IFileSystemEnumerator>(),
+            sp.GetRequiredService<IVolumeInfoProvider>(),
+            sp.GetRequiredService<IKeepAwakeService>(),
             sp.GetRequiredService<VerificationRunner>(),
             sp.GetRequiredService<INotificationService>(),
             logDirectory));
 
         if (includeUi)
         {
+            services.AddSingleton<IRunPrompts, RunPrompts>();
             services.AddSingleton<JobsViewModel>();
+            services.AddSingleton<DisksViewModel>();
             services.AddSingleton<CredentialTargetsViewModel>();
             services.AddSingleton<SettingsViewModel>();
             services.AddSingleton<RunHistoryViewModel>();
@@ -120,5 +142,19 @@ public static class CompositionRoot
         await serviceProvider.GetRequiredService<AppSettingsCache>().LoadAsync();
 
         return serviceProvider;
+    }
+
+    /// <summary>Deletes logs past their retention period. Best effort: never worth failing over.</summary>
+    public static void CleanUpOldLogs(IServiceProvider services)
+    {
+        try
+        {
+            services.GetRequiredService<LogCleaner>().DeleteOlderThan(
+                services.GetRequiredService<AppSettingsCache>().Current.LogRetentionDays, DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Couldn't clean up old logs: {ex.Message}");
+        }
     }
 }

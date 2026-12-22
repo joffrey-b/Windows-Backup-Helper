@@ -89,6 +89,34 @@ public sealed class ExclusionRuleRepository(IDbConnection connection)
                 rule.SortOrder,
             });
 
+    /// <summary>Makes the pair's stored rules match the given list: adds new ones, updates the
+    /// rest, and deletes any that are no longer in it.</summary>
+    public async Task SaveForFolderPairAsync(string folderPairId, IReadOnlyCollection<ExclusionRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var keptIds = rules.Select(r => r.Id).ToHashSet();
+        foreach (var stored in await GetByFolderPairIdAsync(folderPairId))
+        {
+            if (!keptIds.Contains(stored.Id))
+            {
+                await DeleteAsync(stored.Id);
+            }
+        }
+
+        foreach (var rule in rules)
+        {
+            if (rule.Id == 0)
+            {
+                rule.Id = await InsertAsync(rule);
+            }
+            else
+            {
+                await UpdateAsync(rule);
+            }
+        }
+    }
+
     public Task DeleteAsync(int id) =>
         connection.ExecuteAsync("DELETE FROM ExclusionRule WHERE Id = @Id", new { Id = id });
 }

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -24,8 +25,11 @@ public sealed partial class JobsViewModel(
     ScheduleMetadataRepository scheduleMetadataRepository,
     ITaskSchedulerService taskSchedulerService,
     AppSettingsCache appSettingsCache,
-    JobExecutionService jobExecutionService) : ObservableObject
+    JobExecutionService jobExecutionService,
+    IRunPrompts runPrompts) : ObservableObject
 {
+    private sealed record PlannedJob(Job Job, IReadOnlyList<FolderPair> Pairs);
+
     public ObservableCollection<Job> Jobs { get; } = [];
 
     public ObservableCollection<FolderPair> FolderPairs { get; } = [];
@@ -48,12 +52,25 @@ public sealed partial class JobsViewModel(
     [ObservableProperty]
     private string? _statusMessage;
 
-    /// <summary>Live status line for the run currently in progress, or null when nothing is
-    /// running: "N file(s) processed so far" during the Robocopy copy itself, then a phase
-    /// message ("Verifying checksums. This may take a while.", etc.) once post-copy
-    /// verification/FLAC auditing starts for the current pair.</summary>
+    /// <summary>The job currently running, and its position when several run in a row.</summary>
+    [ObservableProperty]
+    private string? _runTitle;
+
+    /// <summary>The folder pair currently being worked on ("Pair 2 of 3: ...").</summary>
+    [ObservableProperty]
+    private string? _runPairText;
+
+    /// <summary>What is happening to that pair right now: how much is left to copy, or a phase
+    /// message ("Verifying checksums. This may take a while.", etc.).</summary>
     [ObservableProperty]
     private string? _runProgressText;
+
+    /// <summary>0 to 1; only meaningful while <see cref="IsRunFractionUnknown"/> is false.</summary>
+    [ObservableProperty]
+    private double _runFraction;
+
+    [ObservableProperty]
+    private bool _isRunFractionUnknown = true;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveJobCommand))]
@@ -62,10 +79,14 @@ public sealed partial class JobsViewModel(
     [NotifyCanExecuteChangedFor(nameof(RunJobCommand))]
     [NotifyCanExecuteChangedFor(nameof(DryRunJobCommand))]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedPairCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunSeveralJobsCommand))]
     private bool _isBusy;
 
     private bool _isLoadingJobOptionOverrides;
     private CancellationTokenSource? _runCancellationTokenSource;
+
+    /// <summary>What was ticked the last time several jobs were run, to start from next time.</summary>
+    private IReadOnlySet<string>? _lastJobSelection;
 
     partial void OnSelectedJobChanged(Job? value) => _ = LoadFolderPairsAsync(value);
 
@@ -235,7 +256,16 @@ public sealed partial class JobsViewModel(
         var scheduleMetadata = await scheduleMetadataRepository.GetByJobIdAsync(SelectedJob.Id);
         if (scheduleMetadata is not null)
         {
-            taskSchedulerService.DeleteTask(scheduleMetadata.TaskSchedulerTaskName);
+            try
+            {
+                taskSchedulerService.DeleteTask(scheduleMetadata.TaskSchedulerTaskName);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Couldn't delete '{SelectedJob.Name}': its scheduled task could not be removed ({ex.Message}).";
+                return;
+            }
+
             await scheduleMetadataRepository.DeleteAsync(scheduleMetadata.Id);
         }
 
@@ -400,26 +430,52 @@ public sealed partial class JobsViewModel(
     private bool CanRun() => !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task RunJobAsync() => await ExecuteAsync(FolderPairs.Where(p => p.IsEnabled).ToList(), dryRun: false, RunTriggerType.Manual);
+    private async Task RunJobAsync() => await RunSelectedJobAsync(FolderPairs.Where(p => p.IsEnabled).ToList(), dryRun: false);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task DryRunJobAsync() => await ExecuteAsync(FolderPairs.Where(p => p.IsEnabled).ToList(), dryRun: true, RunTriggerType.Manual);
+    private async Task DryRunJobAsync() => await RunSelectedJobAsync(FolderPairs.Where(p => p.IsEnabled).ToList(), dryRun: true);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunSelectedPairAsync()
     {
         if (SelectedFolderPair is not null)
         {
-            await ExecuteAsync([SelectedFolderPair], dryRun: false, RunTriggerType.Manual);
+            await RunSelectedJobAsync([SelectedFolderPair], dryRun: false);
         }
     }
 
-    private async Task ExecuteAsync(IReadOnlyList<FolderPair> pairs, bool dryRun, RunTriggerType triggerType)
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task RunSeveralJobsAsync()
     {
-        // Defensive re-check even though the commands are already CanExecute-gated on !IsBusy:
-        // a run could still be in flight here if this is ever invoked from a non-command path
-        // (e.g. a future scheduled/headless caller) that doesn't go through the gated commands.
-        if (IsBusy || SelectedJob is null)
+        var runnable = new List<PlannedJob>();
+        foreach (var job in Jobs.Where(j => j.IsEnabled))
+        {
+            var pairs = (await folderPairRepository.GetByJobIdAsync(job.Id)).Where(p => p.IsEnabled).ToList();
+            if (pairs.Count > 0)
+            {
+                runnable.Add(new PlannedJob(job, pairs));
+            }
+        }
+
+        if (runnable.Count == 0)
+        {
+            StatusMessage = "There is no enabled job with an enabled folder pair to run.";
+            return;
+        }
+
+        var selection = runPrompts.ChooseJobs(runnable.Select(p => p.Job).ToList(), _lastJobSelection);
+        if (selection is null)
+        {
+            return;
+        }
+
+        _lastJobSelection = selection.JobIds;
+        await ExecuteAsync(runnable.Where(p => selection.JobIds.Contains(p.Job.Id)).ToList(), selection.DryRun);
+    }
+
+    private async Task RunSelectedJobAsync(IReadOnlyList<FolderPair> pairs, bool dryRun)
+    {
+        if (SelectedJob is null)
         {
             return;
         }
@@ -442,52 +498,123 @@ public sealed partial class JobsViewModel(
             return;
         }
 
-        var appDefaults = await optionSetRepository.GetRequiredDefaultAsync(appSettingsCache);
-        var jobOverrides = SelectedJob.JobRobocopyOptionSetId is { } jobOptionSetId
-            ? await optionSetRepository.GetByIdAsync(jobOptionSetId) : null;
+        await ExecuteAsync([new PlannedJob(SelectedJob, pairs)], dryRun);
+    }
 
-        var resolvedByPair = new List<(FolderPair Pair, ResolvedRobocopyOptions Options)>();
-        foreach (var pair in pairs)
+    private async Task ExecuteAsync(IReadOnlyList<PlannedJob> plannedJobs, bool dryRun)
+    {
+        // Defensive re-check even though the commands are already CanExecute-gated on !IsBusy:
+        // a run could still be in flight here if this is ever invoked from a non-command path
+        // (e.g. a future scheduled/headless caller) that doesn't go through the gated commands.
+        if (IsBusy)
         {
-            var pairOverrides = pair.PairRobocopyOptionSetId is { } pairOptionSetId
-                ? await optionSetRepository.GetByIdAsync(pairOptionSetId) : null;
-            resolvedByPair.Add((pair, RobocopyOptionsResolver.Resolve(appDefaults, jobOverrides, pairOverrides)));
+            return;
         }
 
-        if (!dryRun && !DestructiveRunConfirmation.ConfirmIfNeeded(resolvedByPair))
+        if (!dryRun && !runPrompts.ConfirmDestructiveRun(await ResolveOptionsAsync(plannedJobs)))
         {
             StatusMessage = "Run cancelled.";
             return;
         }
 
         IsBusy = true;
-        RunProgressText = null;
         StatusMessage = dryRun ? "Running dry run..." : "Running...";
         _runCancellationTokenSource = new CancellationTokenSource();
-        var liveCopyProgress = new Progress<int>(count => RunProgressText = $"{count} file(s) processed so far");
-        var verificationProgress = new Progress<VerificationProgress>(vp => RunProgressText = vp.FilesCompleted > 0
-            ? $"{vp.PhaseMessage} {vp.FilesCompleted} file(s) processed so far."
-            : vp.PhaseMessage);
+        var cancellationToken = _runCancellationTokenSource.Token;
+        var progress = new Progress<JobRunProgress>(ShowProgress);
+        var outcomes = new List<string>();
+        var finishedWell = 0;
+        var wasCancelled = false;
         try
         {
-            var runHistory = await jobExecutionService.RunJobAsync(
-                SelectedJob, pairs, triggerType, dryRun, _runCancellationTokenSource.Token, liveCopyProgress, verificationProgress);
-            StatusMessage = $"{(dryRun ? "Dry run" : "Run")} finished: {runHistory.OverallOutcome}.";
-        }
-        catch (OperationCanceledException)
-        {
-            StatusMessage = "Run cancelled.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Run failed: {ex.Message}";
+            for (var i = 0; i < plannedJobs.Count && !wasCancelled; i++)
+            {
+                var (job, pairs) = plannedJobs[i];
+                RunTitle = plannedJobs.Count > 1 ? $"Job {i + 1} of {plannedJobs.Count}: {job.Name}" : job.Name;
+                try
+                {
+                    var run = await jobExecutionService.RunJobAsync(
+                        job, pairs, RunTriggerType.Manual, dryRun, cancellationToken, progress, ConfirmMirrorAsync);
+                    outcomes.Add(DescribeOutcome(job, run, plannedJobs.Count > 1));
+                    finishedWell += run.OverallOutcome == RunOutcome.Success ? 1 : 0;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    wasCancelled = true;
+                }
+                catch (Exception ex)
+                {
+                    // One job failing outright is no reason to leave the others not backed up.
+                    outcomes.Add(plannedJobs.Count > 1 ? $"{job.Name}: {ex.Message}" : $"Run failed: {ex.Message}");
+                }
+            }
         }
         finally
         {
             IsBusy = false;
+            RunTitle = null;
+            RunPairText = null;
             RunProgressText = null;
+            IsRunFractionUnknown = true;
             _runCancellationTokenSource.Dispose();
             _runCancellationTokenSource = null;
         }
+
+        var runName = dryRun ? "Dry run" : "Run";
+        StatusMessage = plannedJobs.Count == 1
+            ? wasCancelled ? $"{runName} cancelled." : outcomes[0]
+            : $"{runName} {(wasCancelled ? "cancelled" : "finished")}: {finishedWell} of {plannedJobs.Count} jobs succeeded." +
+                string.Concat(outcomes.Where(o => o.Length > 0).Select(o => $"\n{o}"));
     }
+
+    /// <returns>For one job out of several, only what deserves attention; empty if all went well.</returns>
+    private static string DescribeOutcome(Job job, RunHistory run, bool isOneOfSeveral)
+    {
+        var outcome = RunOutcomeText.Describe(run.OverallOutcome);
+        var notes = run.Notes is null ? "" : $" {run.Notes}";
+        var hint = run.OverallOutcome == RunOutcome.Success ? "" : " See the Run History tab for details.";
+        if (!isOneOfSeveral)
+        {
+            return $"{(run.WasDryRun ? "Dry run" : "Run")} finished: {outcome}.{notes}{hint}";
+        }
+
+        return run.OverallOutcome == RunOutcome.Success && run.Notes is null ? "" : $"{job.Name}: {outcome}.{notes}";
+    }
+
+    private async Task<IReadOnlyList<(FolderPair Pair, ResolvedRobocopyOptions Options)>> ResolveOptionsAsync(IReadOnlyList<PlannedJob> plannedJobs)
+    {
+        var appDefaults = await optionSetRepository.GetRequiredDefaultAsync(appSettingsCache);
+        var resolved = new List<(FolderPair Pair, ResolvedRobocopyOptions Options)>();
+        foreach (var (job, pairs) in plannedJobs)
+        {
+            var jobOverrides = job.JobRobocopyOptionSetId is { } jobOptionSetId
+                ? await optionSetRepository.GetByIdAsync(jobOptionSetId) : null;
+            foreach (var pair in pairs)
+            {
+                var pairOverrides = pair.PairRobocopyOptionSetId is { } pairOptionSetId
+                    ? await optionSetRepository.GetByIdAsync(pairOptionSetId) : null;
+                resolved.Add((pair, RobocopyOptionsResolver.Resolve(appDefaults, jobOverrides, pairOverrides)));
+            }
+        }
+
+        return resolved;
+    }
+
+    private void ShowProgress(JobRunProgress progress)
+    {
+        // Reports are queued to the UI thread, so the last one can arrive after the run is over.
+        if (!IsBusy)
+        {
+            return;
+        }
+
+        RunPairText = progress.DescribePair();
+        RunProgressText = progress.Describe(CultureInfo.CurrentCulture);
+        IsRunFractionUnknown = progress.Fraction is null;
+        RunFraction = progress.Fraction ?? 0;
+    }
+
+    /// <summary>Called from the run's background thread.</summary>
+    private async Task<bool> ConfirmMirrorAsync(MirrorSafetyAlert alert) =>
+        await Application.Current.Dispatcher.InvokeAsync(() => runPrompts.ConfirmMirror(alert));
 }

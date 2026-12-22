@@ -17,14 +17,23 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Run History isn't reloaded automatically as runs happen elsewhere in the app, so
-    /// refresh it every time the user navigates to that tab rather than only at startup.
+    /// Run History and Disks aren't reloaded automatically as runs happen elsewhere in the app,
+    /// so refresh them every time the user navigates to that tab rather than only at startup.
     /// </summary>
     private void TabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems.Count > 0 && ReferenceEquals(e.AddedItems[0], RunHistoryTab) && DataContext is MainViewModel viewModel)
+        if (e.AddedItems.Count == 0 || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(e.AddedItems[0], RunHistoryTab))
         {
             _ = viewModel.RunHistory.LoadAsync();
+        }
+        else if (ReferenceEquals(e.AddedItems[0], DisksTab))
+        {
+            _ = viewModel.Disks.LoadAsync();
         }
     }
 
@@ -36,7 +45,8 @@ public partial class MainWindow : Window
     /// </summary>
     private async void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
-        if (_closeConfirmed || DataContext is not MainViewModel viewModel || !viewModel.Jobs.IsBusy)
+        if (_closeConfirmed || DataContext is not MainViewModel viewModel ||
+            (!viewModel.Jobs.IsBusy && !viewModel.StandaloneVerification.IsBusy))
         {
             return;
         }
@@ -44,8 +54,11 @@ public partial class MainWindow : Window
         e.Cancel = true;
 
         var result = MessageBox.Show(
-            "A backup job is currently running. Closing now will cancel it partway through — this can leave a partially-copied file at the destination.\n\nAre you sure you want to close?",
-            "Job running", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            viewModel.Jobs.IsBusy
+                ? "A backup job is currently running. Closing now will cancel it partway through — this can leave a partially-copied file at the destination.\n\nAre you sure you want to close?"
+                : "A backup is currently being verified. Closing now will cancel that.\n\nAre you sure you want to close?",
+            viewModel.Jobs.IsBusy ? "Job running" : "Verification running",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
 
         if (result != MessageBoxResult.Yes)
         {
@@ -53,8 +66,9 @@ public partial class MainWindow : Window
         }
 
         viewModel.Jobs.CancelRunningJob();
+        viewModel.StandaloneVerification.CancelVerification();
 
-        while (viewModel.Jobs.IsBusy)
+        while (viewModel.Jobs.IsBusy || viewModel.StandaloneVerification.IsBusy)
         {
             await Task.Delay(100);
         }

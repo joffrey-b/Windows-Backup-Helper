@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using WindowsBackupHelper.Core.Credentials;
 using WindowsBackupHelper.Core.Execution;
 using WindowsBackupHelper.Core.Models;
+using WindowsBackupHelper.Core.Power;
 using WindowsBackupHelper.Core.Smb;
 
 namespace WindowsBackupHelper.App.ViewModels;
@@ -20,7 +21,8 @@ public sealed partial class StandaloneVerificationViewModel(
     VerificationRunner verificationRunner,
     CredentialTargetsViewModel credentialTargetsViewModel,
     ICredentialStore credentialStore,
-    ISmbConnectionManager smbConnectionManager) : ObservableObject
+    ISmbConnectionManager smbConnectionManager,
+    IKeepAwakeService keepAwakeService) : ObservableObject
 {
     public ObservableCollection<CredentialTarget> CredentialTargets => credentialTargetsViewModel.Targets;
 
@@ -115,7 +117,7 @@ public sealed partial class StandaloneVerificationViewModel(
     }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
-    private void CancelVerification() => _runCancellationTokenSource?.Cancel();
+    public void CancelVerification() => _runCancellationTokenSource?.Cancel();
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunVerificationAsync()
@@ -178,6 +180,7 @@ public sealed partial class StandaloneVerificationViewModel(
                 RunProgressText = "Please wait…";
             }
 
+            using var keepAwake = keepAwakeService.Begin("Verifying a backup");
             using var connection = await Task.Run(() => ConnectIfNeeded(folderPath, CredentialTargetId), _runCancellationTokenSource.Token);
 
             if (!await Task.Run(() => Directory.Exists(folderPath), _runCancellationTokenSource.Token))
@@ -198,6 +201,16 @@ public sealed partial class StandaloneVerificationViewModel(
             if (result.FlacOutcomeSummary is { } flacSummary)
             {
                 parts.Add($"FLAC: {flacSummary}");
+            }
+
+            if (result.ErrorMessage is { } error)
+            {
+                parts.Add($"Could not be done: {error}");
+            }
+
+            if (connection?.Warning is { } warning)
+            {
+                parts.Add(warning);
             }
 
             ResultMessage = parts.Count > 0 ? string.Join("  ", parts) : "Nothing to do.";
@@ -224,7 +237,7 @@ public sealed partial class StandaloneVerificationViewModel(
     /// round-trip -- this tab has no job/pair to inherit a connection from, so a folder path
     /// under a network share needs its own SMB session established before anything can see
     /// into it.</summary>
-    private IDisposable? ConnectIfNeeded(string path, string? credentialTargetId)
+    private ISmbConnection? ConnectIfNeeded(string path, string? credentialTargetId)
     {
         if (credentialTargetId is null || !path.StartsWith(@"\\", StringComparison.Ordinal))
         {

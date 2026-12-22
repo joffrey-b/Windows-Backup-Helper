@@ -69,6 +69,50 @@ public sealed class RobocopyLiveProgressCounterTests
     }
 
     [Fact]
+    public void Feed_InArbitraryPieces_CountsFilesAndTheirExactSizes()
+    {
+        const string log = HeaderBlock +
+            "\t                   2\t\\\\nas\\Backups\\\n" +
+            "\t    New File  \t\t 50000000\ta.vma\r\n" +
+            "\t    Newer     \t\t     123\tb.log\r\n";
+
+        foreach (var pieceLength in new[] { 1, 7, 64, log.Length })
+        {
+            var counter = new RobocopyLiveProgressCounter();
+            foreach (var piece in log.Chunk(pieceLength))
+            {
+                counter.Feed(piece);
+            }
+
+            Assert.Equal(2, counter.Files);
+            Assert.Equal(50_000_123, counter.Bytes);
+        }
+    }
+
+    [Fact]
+    public void Feed_FileStillBeingCopied_DoesNotCountYet()
+    {
+        var counter = new RobocopyLiveProgressCounter();
+
+        counter.Feed(HeaderBlock + "\t    New File  \t\t 50000000\ta.vma");
+        Assert.Equal(0, counter.Files);
+
+        counter.Feed("\r\n");
+        Assert.Equal(1, counter.Files);
+    }
+
+    [Fact]
+    public void Feed_FilesBeingDeletedAtTheDestination_AreNotCountedAsCopied()
+    {
+        var counter = new RobocopyLiveProgressCounter();
+
+        counter.Feed(HeaderBlock + "\t  *EXTRA File \t\t       5\tgone.txt\n\t*EXTRA Dir        -1\tD:\\Backup\\old\\\n");
+
+        Assert.Equal(0, counter.Files);
+        Assert.Equal(0, counter.Bytes);
+    }
+
+    [Fact]
     public void CountCompletedFiles_EmptyString_ReturnsZero()
     {
         Assert.Equal(0, RobocopyLiveProgressCounter.CountCompletedFiles(string.Empty));

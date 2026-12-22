@@ -137,6 +137,53 @@ public sealed class WindowsTaskSchedulerServiceTests
     }
 
     [Fact]
+    public void GetLiveTaskInfo_ReadsBackTheScheduleItWasGiven()
+    {
+        var service = new WindowsTaskSchedulerService();
+        var taskName = NewTestTaskName();
+        var weekly = new ScheduleTriggerInfo(ScheduleFrequency.Weekly, new TimeSpan(1, 30, 0), [DayOfWeek.Monday, DayOfWeek.Saturday]);
+
+        service.RegisterOrUpdateTask(taskName, "job-123", weekly, isEnabled: true, runWhetherUserLoggedOnOrNot: false);
+        try
+        {
+            var trigger = service.GetLiveTaskInfo(taskName)!.Trigger!;
+
+            Assert.Equal(ScheduleFrequency.Weekly, trigger.Frequency);
+            Assert.Equal(weekly.TimeOfDay, trigger.TimeOfDay);
+            Assert.Equal(weekly.DaysOfWeek, trigger.DaysOfWeek);
+        }
+        finally
+        {
+            service.DeleteTask(taskName);
+        }
+    }
+
+    [Fact]
+    public void RegisterOrUpdateTask_CatchesUpOnMissedRuns_WithoutStartingOneRightAway()
+    {
+        var service = new WindowsTaskSchedulerService();
+        var taskName = NewTestTaskName();
+        var midnight = new ScheduleTriggerInfo(ScheduleFrequency.Daily, TimeSpan.Zero, []); // always already past today
+
+        service.RegisterOrUpdateTask(taskName, "job-123", midnight, isEnabled: true, runWhetherUserLoggedOnOrNot: false);
+        try
+        {
+            using var taskService = new Microsoft.Win32.TaskScheduler.TaskService();
+            var definition = taskService.GetTask($@"\WindowsBackupHelper\{taskName}")!.Definition;
+
+            Assert.True(definition.Settings.StartWhenAvailable);
+            Assert.False(definition.Settings.DisallowStartIfOnBatteries);
+            Assert.False(definition.Settings.StopIfGoingOnBatteries);
+            Assert.Equal(TimeSpan.Zero, definition.Settings.ExecutionTimeLimit);
+            Assert.True(definition.Triggers[0].StartBoundary > DateTime.Now);
+        }
+        finally
+        {
+            service.DeleteTask(taskName);
+        }
+    }
+
+    [Fact]
     public void GetLiveTaskInfo_NonexistentTask_ReturnsNull()
     {
         var service = new WindowsTaskSchedulerService();

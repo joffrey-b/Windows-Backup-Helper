@@ -26,6 +26,26 @@ public sealed class ExclusionRuleRepositoryTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
+    public async Task SaveForFolderPair_DeletesRulesThatWereRemoved_AndKeepsTheRest()
+    {
+        // Regression test: a rule removed in the editor used to stay in the database, so it kept
+        // applying to every run and reappeared the next time the editor was opened.
+        var repo = new ExclusionRuleRepository(_db.Connection);
+        ExclusionRule NewRule(string pattern) => new()
+        {
+            Scope = ExclusionScope.FolderPair, FolderPairId = _folderPairId, PatternType = ExclusionPatternType.Wildcard,
+            Pattern = pattern, TargetType = ExclusionTargetType.File,
+        };
+        var kept = NewRule("*.tmp");
+        await repo.SaveForFolderPairAsync(_folderPairId, [kept, NewRule("*.bak")]);
+
+        kept.Pattern = "*.temp";
+        await repo.SaveForFolderPairAsync(_folderPairId, [kept, NewRule("*.old")]);
+
+        Assert.Equal(["*.old", "*.temp"], (await repo.GetByFolderPairIdAsync(_folderPairId)).Select(r => r.Pattern).Order());
+    }
+
+    [Fact]
     public async Task GetApplicableRules_ReturnsUnionOfGlobalJobAndFolderPairScopes()
     {
         var repo = new ExclusionRuleRepository(_db.Connection);

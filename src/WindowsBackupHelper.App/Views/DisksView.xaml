@@ -1,0 +1,40 @@
+<UserControl x:Class="WindowsBackupHelper.App.Views.DisksView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Disks" FontWeight="Bold" FontSize="16" Margin="0,0,0,4" />
+        <TextBlock Grid.Row="1" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8"
+                   Text="When each disk and network destination was last backed up to. A disk appears here after its first backup with version 0.1.6 or later, and is recognized by its serial number, so several disks can share a drive letter. To tell them apart by name, rename them in Explorer." />
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Disk" Binding="{Binding Disk.Name}" Width="*" />
+                <DataGridTextColumn Header="Serial number" Binding="{Binding Disk.SerialNumber}" Width="110" />
+                <DataGridTextColumn Header="Drive" Binding="{Binding Disk.Location}" Width="70" />
+                <DataGridTextColumn Header="Last backup" Binding="{Binding LastBackup}" Width="150" />
+                <DataGridTextColumn Header="Age" Binding="{Binding LastBackupAge}" SortMemberPath="LastBackup" Width="100" />
+                <DataGridTextColumn Header="Oldest folder on it" Binding="{Binding OldestBackupAge}" SortMemberPath="Disk.OldestBackupUtc" Width="130" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="3" Text="Backed up to the selected disk" FontWeight="Bold" Margin="0,8,0,4" />
+
+        <DataGrid Grid.Row="4" ItemsSource="{Binding SelectedDisk.Items}" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Job" Binding="{Binding Item.JobName}" Width="*" />
+                <DataGridTextColumn Header="Source" Binding="{Binding Item.SourcePath}" Width="1.5*" />
+                <DataGridTextColumn Header="Destination" Binding="{Binding Item.DestinationPath}" Width="1.5*" />
+                <DataGridTextColumn Header="Last backup" Binding="{Binding LastBackup}" Width="150" />
+                <DataGridTextColumn Header="Age" Binding="{Binding Age}" SortMemberPath="LastBackup" Width="100" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

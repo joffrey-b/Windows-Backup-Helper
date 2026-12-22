@@ -19,7 +19,7 @@ public partial class RunHistoryView : UserControl
 
         if (!File.Exists(logFilePath))
         {
-            MessageBox.Show($"Log file not found:\n{logFilePath}", "Log file missing", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"Log file not found. It may have been removed by the automatic log clean-up (see Settings):\n{logFilePath}", "Log file missing", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

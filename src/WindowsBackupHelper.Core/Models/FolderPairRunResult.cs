@@ -6,6 +6,10 @@ public sealed class FolderPairRunResult
     public required int RunHistoryId { get; set; }
     public required string FolderPairId { get; set; }
     public required DateTime StartedUtc { get; set; }
+
+    /// <summary>The pair's paths at the time of this run; the pair may have been edited since.</summary>
+    public string? SourcePath { get; set; }
+    public string? DestinationPath { get; set; }
     public DateTime? CompletedUtc { get; set; }
 
     public int? RobocopyExitCode { get; set; }
@@ -35,4 +39,11 @@ public sealed class FolderPairRunResult
     public string? FlacReportPath { get; set; }
     public bool? FlacHasIssues { get; set; }
     public string? ErrorMessage { get; set; }
+
+    /// <summary>The pair was deliberately not run because one of its drives wasn't plugged in.</summary>
+    public bool WasSkipped { get; set; }
+
+    /// <summary>Which disk was plugged in at the destination; null for network destinations.</summary>
+    public string? DestinationVolumeLabel { get; set; }
+    public string? DestinationVolumeSerial { get; set; }
 }

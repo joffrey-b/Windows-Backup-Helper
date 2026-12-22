@@ -44,9 +44,9 @@ public sealed class RobocopyOutputParserTests
         var summary = RobocopyOutputParser.Parse(RealisticSummaryBlock);
 
         Assert.NotNull(summary.Bytes);
-        Assert.Equal(12_340_000_000L, summary.Bytes!.Total); // 12.34 g
-        Assert.Equal(5_670_000_000L, summary.Bytes.Copied);  // 5.67 g
-        Assert.Equal(123_400L, summary.Bytes.Extras);        // 123.4 k
+        Assert.Equal((long)Math.Round(12.34 * 1024 * 1024 * 1024), summary.Bytes!.Total); // 12.34 g
+        Assert.Equal((long)Math.Round(5.67 * 1024 * 1024 * 1024), summary.Bytes.Copied);  // 5.67 g
+        Assert.Equal(126_362L, summary.Bytes.Extras);        // 123.4 k
         Assert.Equal(0, summary.Bytes.Mismatch);              // plain "0", no unit
     }
 
@@ -56,6 +56,28 @@ public sealed class RobocopyOutputParserTests
         var summary = RobocopyOutputParser.Parse(RealisticSummaryBlock);
 
         Assert.Equal(8_543_210d, summary.AverageSpeedBytesPerSec);
+    }
+
+    [Theory]
+    [InlineData("4 545 454 545")] // plain spaces
+    [InlineData("4\u00A0545\u00A0454\u00A0545")] // no-break spaces, as on a French Windows 11
+    [InlineData("4\uFFFD545\uFFFD454\uFFFD545")] // the same, after a lossy decode
+    [InlineData("4,545,454,545")]
+    [InlineData("4545454545")]
+    public void Parse_SpeedLine_UnderstandsGroupedDigits(string number)
+    {
+        var summary = RobocopyOutputParser.Parse($"   Speed :           {number} Bytes/sec.\n   Speed :              260093,000 MegaBytes/min.\n");
+
+        Assert.Equal(4_545_454_545d, summary.AverageSpeedBytesPerSec);
+    }
+
+    [Fact]
+    public void Parse_ExactByteCounts_AreKeptExactly()
+    {
+        // What /BYTES makes Robocopy print, including columns that outgrow their usual width.
+        var summary = RobocopyOutputParser.Parse("   Bytes : 345678901234 345678901234         0         0         0         0\n");
+
+        Assert.Equal(345_678_901_234, summary.Bytes!.Copied);
     }
 
     [Fact]
@@ -120,8 +142,8 @@ public sealed class RobocopyOutputParserTests
         Assert.Equal(456, summary.Files.Copied);
 
         Assert.NotNull(summary.Bytes);
-        Assert.Equal(12_340_000_000L, summary.Bytes!.Total);
-        Assert.Equal(5_670_000_000L, summary.Bytes.Copied);
+        Assert.Equal((long)Math.Round(12.34 * 1024 * 1024 * 1024), summary.Bytes!.Total);
+        Assert.Equal((long)Math.Round(5.67 * 1024 * 1024 * 1024), summary.Bytes.Copied);
     }
 
     [Fact]

@@ -14,13 +14,15 @@ public sealed class FlacAuditService(IFileSystemEnumerator fileSystemEnumerator,
     public async Task<IReadOnlyList<FlacFileResult>> RunAsync(
         string root, int workers, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
-        var flacFiles = fileSystemEnumerator.Enumerate(root)
+        var inaccessible = new List<InaccessibleFolder>();
+        var flacFiles = fileSystemEnumerator.Enumerate(root, inaccessible)
             .Where(e => !e.IsDirectory && e.RelativePath.EndsWith(".flac", StringComparison.OrdinalIgnoreCase))
             .Select(e => e.RelativePath)
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        var results = new ConcurrentBag<FlacFileResult>();
+        var results = new ConcurrentBag<FlacFileResult>(inaccessible.Select(f =>
+            new FlacFileResult(f.RelativePath, FlacFileStatus.Error, [$"Folder could not be read: {f.Error}"])));
         var completed = 0;
 
         await Parallel.ForEachAsync(
